@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "lightlink-work": {
+      "url": "https://work.lightlink.kr/mcp",
+      "headers": {
+        "Authorization": "Bearer ${LIGHTLINK_WORK_TOKEN}"
+      }
+    }
+  }
+}
