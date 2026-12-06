@@ -6,6 +6,7 @@ import {
   FileText,
   IdCard,
   Send,
+  Ticket,
   UsersRound,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ const icons: Record<ToolIcon, typeof IdCard> = {
   calendar: CalendarDays,
   document: FileText,
   send: Send,
+  ticket: Ticket,
 };
 
 export function ToolCard({ tool }: { tool: ToolDefinition }) {
