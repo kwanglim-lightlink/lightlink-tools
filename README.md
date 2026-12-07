@@ -58,6 +58,8 @@ vercel dev
 ## 제비뽑기
 
 제비뽑기는 `features/lot-draw`에 구현된 브라우저 전용 추첨 도구입니다.
-당첨·꽝 종이 제비 뒤집기, 명단 기반 이름 추첨, 무작위 순서 정하기를 지원하며
-Web Crypto API(`crypto.getRandomValues`) 기반의 공정한 난수로 섞습니다.
-입력한 명단이나 추첨 결과는 서버로 전송되지 않습니다.
+중복 응모권(개인별 가중치 확률)을 지원하는 이름 제비뽑기, 당첨·꽝 제비,
+무작위 순서 정하기를 제공하며 Web Crypto API(`crypto.getRandomValues`)
+기반의 공정한 난수로 섞습니다. 추첨 비즈니스 엔진(`features/lot-draw/engine`)과
+스포트라이트 3D 공개 게임(`features/lot-draw/game`)을 인터페이스로 분리해
+설계했으며, 입력한 명단이나 추첨 결과는 서버로 전송되지 않습니다.

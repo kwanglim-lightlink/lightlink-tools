@@ -108,6 +108,120 @@ body {
   animation: lot-ticket-pop 280ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+.lot-spotlight-backdrop {
+  background:
+    radial-gradient(circle at 50% 42%, rgba(244, 185, 66, 0.2), transparent 36rem),
+    rgba(16, 18, 28, 0.78);
+  backdrop-filter: blur(10px);
+  animation: lot-backdrop-in 220ms ease-out;
+}
+
+@keyframes lot-backdrop-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.lot-stage-scene {
+  perspective: 1200px;
+}
+
+.lot-stage-enter {
+  animation: lot-stage-zoom 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes lot-stage-zoom {
+  from {
+    opacity: 0;
+    transform: translateY(22px) scale(0.84);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.lot-stage-card {
+  transform-style: preserve-3d;
+  transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lot-stage-card--suspense {
+  animation: lot-envelope-suspense 360ms ease-in-out infinite;
+}
+
+@keyframes lot-envelope-suspense {
+  0%,
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+  20% {
+    transform: rotate(-2.2deg) scale(1.018);
+  }
+  40% {
+    transform: rotate(2.4deg) scale(1.024);
+  }
+  60% {
+    transform: rotate(-2.6deg) scale(1.028);
+  }
+  80% {
+    transform: rotate(2deg) scale(1.015);
+  }
+}
+
+.lot-stage-card--flipped {
+  transform: rotateY(180deg);
+}
+
+.lot-stage-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.lot-stage-face--revealed {
+  transform: rotateY(180deg);
+}
+
+.lot-spotlight-aura {
+  animation: lot-aura-pulse 640ms ease-in-out infinite alternate;
+}
+
+@keyframes lot-aura-pulse {
+  from {
+    opacity: 0.5;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0.95;
+    transform: scale(1.1);
+  }
+}
+
+.lot-card-shimmer {
+  background: linear-gradient(
+    115deg,
+    transparent 24%,
+    rgba(255, 255, 255, 0.55) 48%,
+    transparent 72%
+  );
+  background-size: 220% 100%;
+  animation: lot-shimmer-sweep 1.2s ease-out 250ms 1;
+}
+
+@keyframes lot-shimmer-sweep {
+  from {
+    background-position: 140% 0;
+  }
+  to {
+    background-position: -80% 0;
+  }
+}
+
 .file-transfer-dropzone {
   display: grid;
   min-height: 330px;
