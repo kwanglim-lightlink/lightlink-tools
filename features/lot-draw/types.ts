@@ -1,4 +1,4 @@
-export type DrawMode = "tickets" | "names" | "order";
+export type DrawMode = "weighted-names" | "tickets" | "order";
 
 export type TicketSourceMode = "preset" | "custom";
 
@@ -9,11 +9,6 @@ export type LotTicket = {
   isWinner: boolean;
   revealed: boolean;
   revealedOrder: number | null;
-};
-
-export type NameDrawRecord = {
-  round: number;
-  winners: string[];
 };
 
 export type OrderEntry = {

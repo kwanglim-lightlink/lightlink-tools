@@ -1,4 +1,4 @@
-import type { LotTicket, NameDrawRecord, OrderEntry } from "../types";
+import type { LotTicket, OrderEntry } from "../types";
 
 const MAX_UINT32 = 0x1_0000_0000;
 
@@ -133,20 +133,6 @@ export function formatTicketResults(
     );
   }
 
-  return lines.join("\n");
-}
-
-export function formatNameDrawResults(
-  records: readonly NameDrawRecord[],
-): string {
-  if (records.length === 0) {
-    return "";
-  }
-
-  const lines = ["[Lightlink 이름 추첨 결과]", ""];
-  for (const record of records) {
-    lines.push(`${record.round}회차: ${record.winners.join(", ")}`);
-  }
   return lines.join("\n");
 }
 
