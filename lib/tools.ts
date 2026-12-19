@@ -40,7 +40,7 @@ export const tools = [
     id: "lot-draw",
     title: "제비뽑기",
     description:
-      "당첨·꽝 뽑기부터 이름 추첨, 순서 정하기까지 공정하게 제비를 뽑아요.",
+      "티켓을 트리에 걸고, 선물 상자를 열어 당첨자를 한 명씩 뽑아요.",
     category: "진행 · 추첨",
     icon: "ticket",
     href: "/tools/lot-draw",
