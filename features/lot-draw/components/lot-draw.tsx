@@ -1,132 +1,193 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  CopyCheck,
-  ListOrdered,
-  LockKeyhole,
-  Maximize2,
-  Minimize2,
-  ShieldCheck,
-  Sparkles,
-  Ticket,
-  UsersRound,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
-import type { DramaSpeed } from "../game/types";
-import type { DrawMode } from "../types";
-import { OrderDrawPanel } from "./order-draw-panel";
-import { TicketDrawPanel } from "./ticket-draw-panel";
-import { WeightedNameDrawPanel } from "./weighted-name-draw-panel";
+import { assertWinnersMatch, buildPlan, checkDrawSetup } from "../lib/draw";
+import { parseRoster } from "../lib/roster";
+import {
+  clearSession,
+  loadSession,
+  saveSession,
+  type SavedSession,
+} from "../lib/storage";
+import type { DrawSettings, Participant, Winner } from "../types";
+import { DrawStage } from "./draw-stage";
+import { RosterSetup } from "./roster-setup";
 
-const MODES: {
-  id: DrawMode;
-  label: string;
-  description: string;
-  icon: typeof Ticket;
-}[] = [
-  {
-    id: "weighted-names",
-    label: "이름 제비뽑기",
-    description: "중복 명단 · 가중치 추첨",
-    icon: UsersRound,
-  },
-  {
-    id: "tickets",
-    label: "당첨 · 꽝 제비",
-    description: "당첨·꽝 · 항목 직접 입력",
-    icon: Ticket,
-  },
-  {
-    id: "order",
-    label: "순서 정하기",
-    description: "발표 · 조 순서 배정",
-    icon: ListOrdered,
-  },
-];
+const DEFAULT_SETTINGS: DrawSettings = {
+  eventTitle: "미스터리 박스",
+  brandLine: "LightLink · 온타임 · LFC",
+  counts: { 1: 1, 2: 3, 3: 5 },
+  maxTicketsPerPerson: 3,
+};
+
+type ActiveSession = {
+  /** 무대를 통째로 다시 만들 때 바꾸는 값 */
+  runId: number;
+  rosterText: string;
+  settings: DrawSettings;
+  participants: Participant[];
+  winners: Winner[];
+  revealed: number;
+};
+
+const errorText = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
 
 export function LotDraw() {
-  const [mode, setMode] = useState<DrawMode>("weighted-names");
-  const [soundEnabled, setSoundEnabled] = useState(true);
-  const [dramaSpeed, setDramaSpeed] = useState<DramaSpeed>("normal");
-  const [presentationMode, setPresentationMode] = useState(false);
+  const [rosterText, setRosterText] = useState("");
+  const [settings, setSettings] = useState<DrawSettings>(DEFAULT_SETTINGS);
+  const [saved, setSaved] = useState<SavedSession | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [session, setSession] = useState<ActiveSession | null>(null);
 
-  const supportsPresentation = mode !== "order";
+  useEffect(() => {
+    try {
+      const loaded = loadSession(window.localStorage);
+      if (!loaded) return;
+      setSaved(loaded);
+      setRosterText(loaded.rosterText);
+      setSettings(loaded.settings);
+    } catch (error) {
+      console.error(error);
+      setLoadFailed(true);
+      setProblem(
+        `${errorText(error)} 아래 '저장된 명단 지우기'로 지우고 새로 시작할 수 있어요.`,
+      );
+    }
+  }, []);
+
+  /** @throws 브라우저가 저장을 막았을 때. 호출한 쪽이 사용자에게 알려야 한다. */
+  const persist = (next: SavedSession) => {
+    saveSession(window.localStorage, next);
+    setSaved(next);
+  };
+
+  const start = (participants: Participant[]) => {
+    try {
+      persist({ rosterText, settings, winners: [], revealed: 0 });
+      setProblem(null);
+    } catch (error) {
+      console.error(error);
+      setProblem(
+        `명단을 브라우저에 저장하지 못했어요. 추첨은 할 수 있지만 새로고침하면 결과가 사라져요. (${errorText(error)})`,
+      );
+    }
+    setSession({
+      runId: Date.now(),
+      rosterText,
+      settings,
+      participants,
+      winners: [],
+      revealed: 0,
+    });
+  };
+
+  const resume = () => {
+    if (!saved) return;
+    try {
+      const roster = parseRoster(saved.rosterText, {
+        maxTicketsPerPerson: saved.settings.maxTicketsPerPerson,
+      });
+      const blockers = [
+        ...roster.issues.map((issue) => issue.message),
+        ...checkDrawSetup(roster.participants, saved.settings.counts),
+      ];
+      if (blockers.length > 0)
+        throw new Error(`저장된 명단을 그대로 쓸 수 없어요: ${blockers[0]}`);
+      assertWinnersMatch(
+        roster.participants,
+        buildPlan(saved.settings.counts),
+        saved.winners,
+      );
+      setProblem(null);
+      setSession({
+        runId: Date.now(),
+        rosterText: saved.rosterText,
+        settings: saved.settings,
+        participants: roster.participants,
+        winners: saved.winners,
+        revealed: saved.revealed,
+      });
+    } catch (error) {
+      console.error(error);
+      setProblem(errorText(error));
+    }
+  };
+
+  const clearSaved = () => {
+    if (
+      saved &&
+      saved.winners.length > 0 &&
+      !window.confirm(
+        `당첨 기록 ${saved.winners.length}명을 지울까요? 되돌릴 수 없어요.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      clearSession(window.localStorage);
+      setSaved(null);
+      setLoadFailed(false);
+      setProblem(null);
+    } catch (error) {
+      console.error(error);
+      setProblem(`저장된 기록을 지우지 못했어요. (${errorText(error)})`);
+    }
+  };
+
+  const recordProgress = (winners: Winner[], revealed: number) => {
+    if (!session) return;
+    setSession({ ...session, winners, revealed });
+    persist({
+      rosterText: session.rosterText,
+      settings: session.settings,
+      winners,
+      revealed,
+    });
+  };
+
+  const restart = () => {
+    if (!session) return;
+    try {
+      persist({
+        rosterText: session.rosterText,
+        settings: session.settings,
+        winners: [],
+        revealed: 0,
+      });
+    } catch (error) {
+      console.error(error);
+      setProblem(`기록을 지우지 못했어요. (${errorText(error)})`);
+    }
+    setSession({ ...session, runId: Date.now(), winners: [], revealed: 0 });
+  };
 
   return (
     <main className="lot-draw-page min-h-screen">
       <div
-        className={cn(
-          "mx-auto w-full px-4 py-8 sm:px-6 sm:py-12",
-          presentationMode ? "max-w-6xl" : "max-w-5xl",
-        )}
+        className={
+          session
+            ? "mx-auto w-full px-3 py-4 sm:px-5"
+            : "mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12"
+        }
       >
-        <div className={cn("mb-8", presentationMode && "mb-6")}>
-          <div className="mb-7 flex flex-wrap items-center justify-between gap-3">
-            <Button asChild variant="ghost" size="sm" className="-ml-3">
-              <Link href="/">
-                <ArrowLeft className="size-4" />
-                도구 모음
-              </Link>
-            </Button>
-
-            <div className="flex flex-wrap items-center gap-2">
-              {supportsPresentation && (
-                <Button
-                  type="button"
-                  variant={presentationMode ? "default" : "outline"}
-                  size="sm"
-                  onClick={() => setPresentationMode((prev) => !prev)}
-                  className={cn(
-                    "rounded-full px-3.5 text-xs",
-                    !presentationMode && "bg-white/85",
-                  )}
-                  aria-pressed={presentationMode}
-                >
-                  {presentationMode ? (
-                    <>
-                      <Minimize2 className="size-3.5" />
-                      설정 다시 보기
-                    </>
-                  ) : (
-                    <>
-                      <Maximize2 className="size-3.5" />
-                      발표 모드
-                    </>
-                  )}
-                </Button>
-              )}
-
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setSoundEnabled((prev) => !prev)}
-                className="rounded-full bg-white/85 px-3.5 text-xs"
-                aria-pressed={soundEnabled}
-              >
-                {soundEnabled ? (
-                  <>
-                    <Volume2 className="size-3.5 text-primary" />
-                    효과음 켜짐
-                  </>
-                ) : (
-                  <>
-                    <VolumeX className="size-3.5 text-muted-foreground" />
-                    효과음 꺼짐
-                  </>
-                )}
-              </Button>
-            </div>
-          </div>
-
-          {!presentationMode && (
-            <>
+        <div className={session ? "mb-3 flex items-center gap-3" : "mb-8"}>
+          <Button asChild variant="ghost" size="sm" className="-ml-3">
+            <Link href="/">
+              <ArrowLeft className="size-4" />
+              도구 모음
+            </Link>
+          </Button>
+          {session ? (
+            <p className="text-sm font-semibold text-muted-foreground">
+              제비뽑기 · {session.settings.eventTitle}
+            </p>
+          ) : (
+            <div className="mt-7">
               <p className="mb-2 font-[family-name:var(--font-dm-sans)] text-xs font-bold tracking-[0.14em] text-primary">
                 LIGHTLINK TOOLS
               </p>
@@ -134,103 +195,51 @@ export function LotDraw() {
                 제비뽑기
               </h1>
               <p className="mt-3 text-sm text-muted-foreground sm:text-base">
-                중복 응모권이 섞인 이름 추첨부터 당첨·꽝 뽑기, 순서 정하기까지
-                스포트라이트 연출로 공정하게 뽑아 보세요.
+                티켓을 오너먼트로 트리에 걸고, 선물 상자를 열어 당첨자를 한 명씩
+                뽑아요. 티켓이 많을수록 뽑힐 확률이 높아요.
               </p>
-              <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#e9f2ff] px-3 py-1.5 text-xs text-[#286bc9]">
-                <LockKeyhole className="size-3.5 shrink-0" />
-                <span>
-                  브라우저 암호화 난수로 공정하게 섞이며 입력 내용은 서버에
-                  저장되지 않습니다
-                </span>
-              </div>
-            </>
+            </div>
           )}
         </div>
 
-        {!presentationMode && (
-          <div
-            role="tablist"
-            aria-label="제비뽑기 모드 선택"
-            className="mb-6 grid grid-cols-3 gap-2 rounded-2xl border border-black/[0.06] bg-white/75 p-1.5 shadow-xs backdrop-blur-sm"
-          >
-            {MODES.map((item) => {
-              const Icon = item.icon;
-              const active = mode === item.id;
-              return (
-                <button
-                  key={item.id}
-                  role="tab"
-                  type="button"
-                  aria-selected={active}
-                  onClick={() => {
-                    setMode(item.id);
-                    if (item.id === "order") {
-                      setPresentationMode(false);
-                    }
-                  }}
-                  className={cn(
-                    "flex flex-col items-center justify-center gap-1 rounded-xl px-3 py-2.5 text-center transition-all sm:flex-row sm:gap-2.5 sm:py-3",
-                    active
-                      ? "bg-[#20202a] text-white shadow-sm"
-                      : "text-muted-foreground hover:bg-[#f4f2ed] hover:text-foreground",
-                  )}
-                >
-                  <Icon className="size-4 shrink-0" />
-                  <div className="sm:text-left">
-                    <span className="block text-xs font-bold sm:text-sm">
-                      {item.label}
-                    </span>
-                    <span
-                      className={cn(
-                        "hidden text-[11px] sm:block",
-                        active ? "text-white/75" : "text-muted-foreground",
-                      )}
-                    >
-                      {item.description}
-                    </span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        <section aria-live="polite">
-          {mode === "weighted-names" && (
-            <WeightedNameDrawPanel
-              soundEnabled={soundEnabled}
-              dramaSpeed={dramaSpeed}
-              onDramaSpeedChange={setDramaSpeed}
-              presentationMode={presentationMode}
+        {session ? (
+          <>
+            <DrawStage
+              key={session.runId}
+              participants={session.participants}
+              settings={session.settings}
+              initialWinners={session.winners}
+              initialRevealed={session.revealed}
+              onProgress={recordProgress}
+              onRestart={restart}
+              onEditRoster={() => setSession(null)}
             />
-          )}
-          {mode === "tickets" && (
-            <TicketDrawPanel
-              soundEnabled={soundEnabled}
-              dramaSpeed={dramaSpeed}
-              onDramaSpeedChange={setDramaSpeed}
-              presentationMode={presentationMode}
-            />
-          )}
-          {mode === "order" && <OrderDrawPanel soundEnabled={soundEnabled} />}
-        </section>
-
-        {!presentationMode && (
-          <div className="mt-6 grid gap-3 sm:grid-cols-3">
-            <div className="file-transfer-note">
-              <ShieldCheck className="size-4 text-primary" />
-              <span>암호화 난수(CSPRNG) 가중 추첨</span>
-            </div>
-            <div className="file-transfer-note">
-              <Sparkles className="size-4 text-primary" />
-              <span>스포트라이트 3D 공개 연출</span>
-            </div>
-            <div className="file-transfer-note">
-              <CopyCheck className="size-4 text-primary" />
-              <span>한 번에 결과 텍스트 복사</span>
-            </div>
-          </div>
+            {problem && (
+              <p
+                role="alert"
+                className="mx-auto mt-3 max-w-3xl text-center text-sm font-semibold text-destructive"
+              >
+                {problem}
+              </p>
+            )}
+            <p className="mx-auto mt-3 max-w-3xl text-center text-xs leading-relaxed text-muted-foreground">
+              스페이스바나 엔터로도 진행할 수 있어요. 트리를 좌우로 끌면 돌려 볼
+              수 있고, 오너먼트에 마우스를 올리면 누구 티켓인지 보여요.
+            </p>
+          </>
+        ) : (
+          <RosterSetup
+            rosterText={rosterText}
+            onRosterTextChange={setRosterText}
+            settings={settings}
+            onSettingsChange={setSettings}
+            saved={saved}
+            canClearSaved={saved !== null || loadFailed}
+            problem={problem}
+            onStart={start}
+            onResume={resume}
+            onClearSaved={clearSaved}
+          />
         )}
       </div>
     </main>

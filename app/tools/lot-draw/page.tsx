@@ -4,7 +4,7 @@ import { LotDraw } from "@/features/lot-draw/components/lot-draw";
 export const metadata: Metadata = {
   title: "제비뽑기 | Lightlink Tools",
   description:
-    "당첨·꽝 뽑기부터 이름 추첨, 순서 정하기까지 브라우저에서 공정하게 진행하는 제비뽑기 도구입니다.",
+    "티켓을 오너먼트로 트리에 걸고 선물 상자를 열어 당첨자를 뽑는 3D 추첨 도구입니다.",
 };
 
 export default function LotDrawPage() {
