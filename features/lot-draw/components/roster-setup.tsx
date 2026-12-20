@@ -6,6 +6,8 @@ import {
   Gift,
   LockKeyhole,
   Play,
+  RectangleHorizontal,
+  RectangleVertical,
   Sparkles,
   Trash2,
   Users,
@@ -16,7 +18,12 @@ import { Label } from "@/components/ui/label";
 import { PRIZE_LIMITS, checkDrawSetup } from "../lib/draw";
 import { ROSTER_EXAMPLE, displayName, parseRoster } from "../lib/roster";
 import type { SavedSession } from "../lib/storage";
-import type { DrawSettings, Participant, PrizeTier } from "../types";
+import type {
+  DrawSettings,
+  Participant,
+  PrizeTier,
+  StageOrientation,
+} from "../types";
 
 const SAMPLE_ROSTER = [
   "이름\t티켓수\t구분",
@@ -310,6 +317,53 @@ export function RosterSetup({
                 />
                 <p className="text-xs text-muted-foreground">
                   이보다 많이 적힌 줄은 오타로 보고 알려 드려요.
+                </p>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>무대 방향</Label>
+                <div
+                  className="grid grid-cols-2 gap-2"
+                  role="group"
+                  aria-label="무대 방향"
+                >
+                  {(
+                    [
+                      {
+                        value: "landscape",
+                        label: "가로 (16:9)",
+                        Icon: RectangleHorizontal,
+                      },
+                      {
+                        value: "portrait",
+                        label: "세로 (9:16)",
+                        Icon: RectangleVertical,
+                      },
+                    ] as const satisfies readonly {
+                      value: StageOrientation;
+                      label: string;
+                      Icon: typeof RectangleHorizontal;
+                    }[]
+                  ).map(({ value, label, Icon }) => {
+                    const active = settings.orientation === value;
+                    return (
+                      <Button
+                        key={value}
+                        type="button"
+                        variant={active ? "default" : "outline"}
+                        size="sm"
+                        aria-pressed={active}
+                        onClick={() =>
+                          onSettingsChange({ ...settings, orientation: value })
+                        }
+                      >
+                        <Icon className="size-4" />
+                        {label}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  추첨 무대에서도 언제든 가로·세로를 바꿀 수 있어요.
                 </p>
               </div>
             </div>

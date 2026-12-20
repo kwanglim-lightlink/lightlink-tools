@@ -22,9 +22,12 @@ export type Winner = {
 
 export type DrawPhase = "idle" | "busy" | "revealed" | "finale" | "error";
 
+export type StageOrientation = "landscape" | "portrait";
+
 export type DrawSettings = {
   eventTitle: string;
   brandLine: string;
   counts: PrizeCounts;
   maxTicketsPerPerson: number;
+  orientation: StageOrientation;
 };
