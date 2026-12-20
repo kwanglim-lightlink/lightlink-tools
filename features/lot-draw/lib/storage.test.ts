@@ -26,6 +26,9 @@ const session: SavedSession = {
     counts: { 1: 1, 2: 3, 3: 5 },
     maxTicketsPerPerson: 3,
     orientation: "landscape",
+    soundEnabled: true,
+    ambientMotion: true,
+    startFullscreen: false,
   },
   winners: [{ participantId: "p2", tier: 3 }],
   revealed: 1,
@@ -51,25 +54,41 @@ describe("추첨 기록 저장", () => {
     expect(loadSession(fakeStorage())).toBeNull();
   });
 
-  it("세로 모드 설정도 그대로 다시 읽는다", () => {
+  it("세로 모드와 연출·전체 화면 설정도 그대로 다시 읽는다", () => {
     const storage = fakeStorage();
-    const portrait: SavedSession = {
+    const custom: SavedSession = {
       ...session,
-      settings: { ...session.settings, orientation: "portrait" },
+      settings: {
+        ...session.settings,
+        orientation: "portrait",
+        soundEnabled: false,
+        ambientMotion: false,
+        startFullscreen: true,
+      },
     };
 
-    saveSession(storage, portrait);
+    saveSession(storage, custom);
 
-    expect(loadSession(storage)).toEqual(portrait);
+    expect(loadSession(storage)).toEqual(custom);
   });
 
-  it("예전 기록에 화면 방향이 없으면 가로 모드로 읽는다", () => {
-    const { orientation: _, ...legacySettings } = session.settings;
+  it("예전 기록에 화면 방향이나 연출 설정이 없으면 기본값으로 읽는다", () => {
+    const {
+      orientation: _o,
+      soundEnabled: _s,
+      ambientMotion: _a,
+      startFullscreen: _f,
+      ...legacySettings
+    } = session.settings;
     const legacy = JSON.stringify({ ...session, settings: legacySettings });
 
-    expect(loadSession(fakeStorage({ [KEY]: legacy }))?.settings.orientation).toBe(
-      "landscape",
-    );
+    expect(loadSession(fakeStorage({ [KEY]: legacy }))?.settings).toEqual({
+      ...legacySettings,
+      orientation: "landscape",
+      soundEnabled: true,
+      ambientMotion: true,
+      startFullscreen: false,
+    });
   });
 
   it("지우면 다시 읽히지 않는다", () => {
@@ -97,6 +116,27 @@ describe("추첨 기록 저장", () => {
       JSON.stringify({
         ...session,
         settings: { ...session.settings, orientation: "square" },
+      }),
+    ],
+    [
+      "잘못된 효과음 설정",
+      JSON.stringify({
+        ...session,
+        settings: { ...session.settings, soundEnabled: "on" },
+      }),
+    ],
+    [
+      "잘못된 배경 연출 설정",
+      JSON.stringify({
+        ...session,
+        settings: { ...session.settings, ambientMotion: 1 },
+      }),
+    ],
+    [
+      "잘못된 전체 화면 설정",
+      JSON.stringify({
+        ...session,
+        settings: { ...session.settings, startFullscreen: "yes" },
       }),
     ],
     ["당첨자가 배열이 아닌 값", JSON.stringify({ ...session, winners: {} })],
