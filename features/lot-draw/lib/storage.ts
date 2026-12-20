@@ -42,8 +42,16 @@ const isOrientation = (value: unknown): value is StageOrientation =>
 function readSettings(value: unknown): DrawSettings {
   if (!isRecord(value) || !isRecord(value.counts))
     throw new SavedSessionError("설정이 빠져 있어요.");
-  const { eventTitle, brandLine, counts, maxTicketsPerPerson, orientation } =
-    value;
+  const {
+    eventTitle,
+    brandLine,
+    counts,
+    maxTicketsPerPerson,
+    orientation,
+    soundEnabled,
+    ambientMotion,
+    startFullscreen,
+  } = value;
   if (typeof eventTitle !== "string" || typeof brandLine !== "string") {
     throw new SavedSessionError("행사 이름이 글자가 아니에요.");
   }
@@ -58,12 +66,24 @@ function readSettings(value: unknown): DrawSettings {
   if (orientation !== undefined && !isOrientation(orientation)) {
     throw new SavedSessionError("화면 방향이 올바르지 않아요.");
   }
+  if (soundEnabled !== undefined && typeof soundEnabled !== "boolean") {
+    throw new SavedSessionError("효과음 설정이 올바르지 않아요.");
+  }
+  if (ambientMotion !== undefined && typeof ambientMotion !== "boolean") {
+    throw new SavedSessionError("배경 연출 설정이 올바르지 않아요.");
+  }
+  if (startFullscreen !== undefined && typeof startFullscreen !== "boolean") {
+    throw new SavedSessionError("전체 화면 설정이 올바르지 않아요.");
+  }
   return {
     eventTitle,
     brandLine,
     counts: { 1: counts[1], 2: counts[2], 3: counts[3] },
     maxTicketsPerPerson,
     orientation: orientation ?? "landscape",
+    soundEnabled: soundEnabled ?? true,
+    ambientMotion: ambientMotion ?? true,
+    startFullscreen: startFullscreen ?? false,
   };
 }
 
