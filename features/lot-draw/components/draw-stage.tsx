@@ -7,6 +7,8 @@ import {
   ListChecks,
   Maximize2,
   Minimize2,
+  RectangleHorizontal,
+  RectangleVertical,
   RotateCcw,
   Snowflake,
   Volume2,
@@ -15,7 +17,13 @@ import {
 import { buildPlan, formatResults, nextActionLabel } from "../lib/draw";
 import { labelFontSize } from "../lib/fit";
 import type { DrawDirector, DrawSnapshot } from "../scene/draw-director";
-import type { DrawSettings, Participant, PrizeTier, Winner } from "../types";
+import type {
+  DrawSettings,
+  Participant,
+  PrizeTier,
+  StageOrientation,
+  Winner,
+} from "../types";
 import styles from "./draw-stage.module.css";
 
 const jua = Jua({ weight: "400", subsets: ["latin"], display: "swap" });
@@ -28,6 +36,7 @@ type Props = {
   initialRevealed: number;
   /** 당첨자가 정해지거나 공개될 때마다 불린다. 기록을 남기지 못하면 예외를 던져야 한다. */
   onProgress(winners: Winner[], revealed: number): void;
+  onOrientationChange(orientation: StageOrientation): void;
   onRestart(): void;
   onEditRoster(): void;
 };
@@ -47,7 +56,39 @@ const SLOT_FONT = { main: 3.1, side: 2.1 };
 const SLOT_ROOM = 18;
 const FINALE_MANY = 5;
 
-function finaleFit(tier: PrizeTier, count: number): [number, number] {
+function portraitSlotCols(tier: PrizeTier, count: number): 1 | 2 | 3 | 4 {
+  if (tier === 1 || count <= 1) return 1;
+  if (tier === 2) {
+    if (count === 2 || count === 4) return 2;
+    return 3;
+  }
+  if (count === 2) return 2;
+  if (count === 4 || count >= 7) return 4;
+  return 3;
+}
+
+function portraitSlotFit(tier: PrizeTier, count: number): [number, number] {
+  if (tier === 1) return [5.4, 54];
+  const cols = portraitSlotCols(tier, count);
+  if (cols === 1) return [4.0, 38];
+  if (cols === 2) return [3.9, 36];
+  if (cols === 3) return [3.7, 23.5];
+  return [3.4, 16.8];
+}
+
+function finaleFit(
+  orientation: StageOrientation,
+  tier: PrizeTier,
+  count: number,
+): [number, number] {
+  if (orientation === "portrait") {
+    if (tier === 1) return [8.2, 64];
+    const cols = portraitSlotCols(tier, count);
+    if (cols === 1) return [4.8, 42];
+    if (cols === 2) return [4.4, 34];
+    if (cols === 3) return [4.0, 23];
+    return [3.6, 17];
+  }
   if (tier === 1) return [4.8, 29];
   return count > FINALE_MANY ? [1.9, 11.4] : [2.3, 20];
 }
@@ -62,6 +103,7 @@ export function DrawStage({
   initialWinners,
   initialRevealed,
   onProgress,
+  onOrientationChange,
   onRestart,
   onEditRoster,
 }: Props) {
@@ -79,6 +121,7 @@ export function DrawStage({
   const tipRef = useRef<HTMLDivElement>(null);
   const directorRef = useRef<DrawDirector | null>(null);
   const onProgressRef = useRef(onProgress);
+  const orientationRef = useRef(settings.orientation);
 
   const [snapshot, setSnapshot] = useState<DrawSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -87,6 +130,8 @@ export function DrawStage({
   const [ambientOn, setAmbientOn] = useState(true);
   const [fullscreen, setFullscreen] = useState(false);
 
+  const orientation = settings.orientation;
+  const portrait = orientation === "portrait";
   const plan = useMemo(() => buildPlan(settings.counts), [settings.counts]);
   const byId = useMemo(
     () => new Map(participants.map((p) => [p.id, p])),
@@ -96,6 +141,11 @@ export function DrawStage({
   useEffect(() => {
     onProgressRef.current = onProgress;
   }, [onProgress]);
+
+  useEffect(() => {
+    orientationRef.current = orientation;
+    directorRef.current?.setOrientation(orientation);
+  }, [orientation]);
 
   useEffect(() => {
     let cancelled = false;
@@ -135,6 +185,7 @@ export function DrawStage({
           revealed: initialRevealed,
           eventTitle: settings.eventTitle,
           fontFamily: jua.style.fontFamily,
+          orientation: orientationRef.current,
           onChange: setSnapshot,
           onProgress(winners, revealed) {
             try {
@@ -266,9 +317,50 @@ export function DrawStage({
   const titleLength = Math.max(1, Array.from(settings.eventTitle).length);
   const failure = snapshot?.error ?? null;
 
+  const renderSlot = (
+    tier: PrizeTier,
+    index: number,
+    person: Participant | null | undefined,
+    fit: [number, number],
+  ) => (
+    <div
+      key={index}
+      className={styles.slot}
+      data-tier={tier}
+      data-slot={`${tier}-${index}`}
+      data-filled={person ? "1" : "0"}
+      style={
+        person
+          ? {
+              fontSize: `${labelFontSize(person, ...fit)}cqw`,
+            }
+          : undefined
+      }
+    >
+      {person ? (
+        <>
+          <span className={styles.slotName}>{person.name}</span>
+          {person.note && (
+            <span className={styles.slotNote}>{person.note}</span>
+          )}
+        </>
+      ) : (
+        "?"
+      )}
+    </div>
+  );
+
   return (
-    <div className={styles.shell} ref={shellRef}>
-      <div className={`${styles.stage} ${jua.className}`} ref={stageRef}>
+    <div
+      className={styles.shell}
+      data-orientation={orientation}
+      ref={shellRef}
+    >
+      <div
+        className={`${styles.stage} ${jua.className}`}
+        data-orientation={orientation}
+        ref={stageRef}
+      >
         <canvas className={styles.gl} ref={canvasRef} />
         {!snapshot && (
           <div className={styles.loading}>
@@ -278,20 +370,21 @@ export function DrawStage({
           </div>
         )}
 
-        {TIER_COLUMNS.map(({ side, tiers }) => (
-          <div key={side} className={`${styles.col} ${styles[side]}`}>
-            {side === "left" ? (
+        {portrait ? (
+          <>
+            <div className={styles.portraitTop}>
               <div className={styles.head}>
                 <div className={styles.brand}>{settings.brandLine}</div>
                 <div
                   className={`${styles.title1} ${styles.goldText}`}
-                  style={{ fontSize: `${Math.min(3.7, 23 / titleLength)}cqw` }}
+                  style={{
+                    fontSize: `${Math.min(7.6, 52 / titleLength)}cqw`,
+                  }}
                 >
                   {settings.eventTitle}
                 </div>
                 <div className={styles.title2}>당첨자 추첨</div>
               </div>
-            ) : (
               <div className={`${styles.head} ${styles.stat}`}>
                 <div className={styles.statKey}>트리에 걸린 티켓</div>
                 <div className={styles.statValue}>
@@ -299,61 +392,104 @@ export function DrawStage({
                   <b>{snapshot?.peopleLeft ?? 0}</b>명
                 </div>
               </div>
-            )}
-            {tiers
-              .filter((tier) => settings.counts[tier] > 0)
-              .map((tier) => {
-                const names = namesOf(tier);
-                return (
-                  <div key={tier}>
-                    <div className={styles.groupHead}>
-                      <i data-tier={tier} />
-                      {tier}등 <small>{settings.counts[tier]}명</small>
-                    </div>
-                    <div
-                      className={styles.slots}
-                      style={{ marginTop: "0.9cqw" }}
-                    >
-                      {Array.from({ length: settings.counts[tier] }, (_, i) => {
-                        const person = names[i];
-                        return (
-                          <div
-                            key={i}
-                            className={styles.slot}
-                            data-tier={tier}
-                            data-slot={`${tier}-${i}`}
-                            data-filled={person ? "1" : "0"}
-                            style={
-                              person
-                                ? {
-                                    fontSize: `${labelFontSize(person, tier === 1 ? SLOT_FONT.main : SLOT_FONT.side, SLOT_ROOM)}cqw`,
-                                  }
-                                : undefined
-                            }
-                          >
-                            {person ? (
-                              <>
-                                <span className={styles.slotName}>
-                                  {person.name}
-                                </span>
-                                {person.note && (
-                                  <span className={styles.slotNote}>
-                                    {person.note}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              "?"
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
+            </div>
+
+            <div className={styles.portraitBoard}>
+              {settings.counts[1] > 0 && (
+                <div className={styles.portraitRow1}>
+                  <div className={styles.groupHead}>
+                    <i data-tier={1} />
+                    1등 <small>{settings.counts[1]}명</small>
                   </div>
-                );
-              })}
-          </div>
-        ))}
+                  <div className={styles.portraitMainSlot}>
+                    {renderSlot(
+                      1,
+                      0,
+                      namesOf(1)[0],
+                      portraitSlotFit(1, settings.counts[1]),
+                    )}
+                  </div>
+                </div>
+              )}
+              {([2, 3] as const)
+                .filter((tier) => settings.counts[tier] > 0)
+                .map((tier) => {
+                  const count = settings.counts[tier];
+                  const names = namesOf(tier);
+                  const cols = portraitSlotCols(tier, count);
+                  const fit = portraitSlotFit(tier, count);
+                  return (
+                    <div key={tier} className={styles.portraitTier}>
+                      <div className={styles.groupHead}>
+                        <i data-tier={tier} />
+                        {tier}등 <small>{count}명</small>
+                      </div>
+                      <div
+                        className={styles.portraitSlots}
+                        data-cols={cols}
+                      >
+                        {Array.from({ length: count }, (_, i) =>
+                          renderSlot(tier, i, names[i], fit),
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </>
+        ) : (
+          TIER_COLUMNS.map(({ side, tiers }) => (
+            <div key={side} className={`${styles.col} ${styles[side]}`}>
+              {side === "left" ? (
+                <div className={styles.head}>
+                  <div className={styles.brand}>{settings.brandLine}</div>
+                  <div
+                    className={`${styles.title1} ${styles.goldText}`}
+                    style={{
+                      fontSize: `${Math.min(3.7, 23 / titleLength)}cqw`,
+                    }}
+                  >
+                    {settings.eventTitle}
+                  </div>
+                  <div className={styles.title2}>당첨자 추첨</div>
+                </div>
+              ) : (
+                <div className={`${styles.head} ${styles.stat}`}>
+                  <div className={styles.statKey}>트리에 걸린 티켓</div>
+                  <div className={styles.statValue}>
+                    <b>{snapshot?.ticketsLeft ?? 0}</b>장 ·{" "}
+                    <b>{snapshot?.peopleLeft ?? 0}</b>명
+                  </div>
+                </div>
+              )}
+              {tiers
+                .filter((tier) => settings.counts[tier] > 0)
+                .map((tier) => {
+                  const names = namesOf(tier);
+                  const fit: [number, number] = [
+                    tier === 1 ? SLOT_FONT.main : SLOT_FONT.side,
+                    SLOT_ROOM,
+                  ];
+                  return (
+                    <div key={tier}>
+                      <div className={styles.groupHead}>
+                        <i data-tier={tier} />
+                        {tier}등 <small>{settings.counts[tier]}명</small>
+                      </div>
+                      <div
+                        className={styles.slots}
+                        style={{ marginTop: "0.9cqw" }}
+                      >
+                        {Array.from({ length: settings.counts[tier] }, (_, i) =>
+                          renderSlot(tier, i, names[i], fit),
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          ))
+        )}
 
         <div className={styles.dimmer} />
         <div className={styles.banner} ref={bannerRef} hidden>
@@ -378,60 +514,65 @@ export function DrawStage({
               {settings.eventTitle} 당첨을 축하합니다!
             </div>
             <div className={styles.finCols}>
-              {([2, 1, 3] as const).map((tier) => {
-                const names = namesOf(tier);
-                return (
-                  <div
-                    key={tier}
-                    className={`${styles.finCol} ${tier === 1 ? styles.finMain : ""}`}
-                  >
-                    {names.length > 0 && (
-                      <>
-                        <div className={styles.finBoxWrap}>
-                          <div className={styles.box} data-tier={tier}>
-                            <div className={styles.boxBody}>
-                              <div className={styles.boxTag}>{tier}등</div>
-                            </div>
-                            <div className={styles.boxLid}>
-                              <div className={styles.bow}>
-                                <i />
-                                <i />
-                                <b />
+              {(portrait ? ([1, 2, 3] as const) : ([2, 1, 3] as const)).map(
+                (tier) => {
+                  const names = namesOf(tier);
+                  if (portrait && names.length === 0) return null;
+                  const cols = portraitSlotCols(tier, names.length);
+                  return (
+                    <div
+                      key={tier}
+                      className={`${styles.finCol} ${tier === 1 ? styles.finMain : ""}`}
+                    >
+                      {names.length > 0 && (
+                        <>
+                          <div className={styles.finBoxWrap}>
+                            <div className={styles.box} data-tier={tier}>
+                              <div className={styles.boxBody}>
+                                <div className={styles.boxTag}>{tier}등</div>
+                              </div>
+                              <div className={styles.boxLid}>
+                                <div className={styles.bow}>
+                                  <i />
+                                  <i />
+                                  <b />
+                                </div>
                               </div>
                             </div>
                           </div>
-                        </div>
-                        <div
-                          className={styles.finList}
-                          data-many={names.length > FINALE_MANY ? "1" : "0"}
-                        >
-                          {names.map((person, i) => (
-                            <div
-                              key={i}
-                              className={styles.finName}
-                              style={
-                                person
-                                  ? {
-                                      fontSize: `${labelFontSize(person, ...finaleFit(tier, names.length))}cqw`,
-                                    }
-                                  : undefined
-                              }
-                            >
-                              {person?.name}
-                              {person?.note && (
-                                <span className={styles.slotNote}>
-                                  {" "}
-                                  {person.note}
-                                </span>
-                              )}
-                            </div>
-                          ))}
-                        </div>
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+                          <div
+                            className={styles.finList}
+                            data-many={names.length > FINALE_MANY ? "1" : "0"}
+                            data-cols={portrait ? cols : undefined}
+                          >
+                            {names.map((person, i) => (
+                              <div
+                                key={i}
+                                className={styles.finName}
+                                style={
+                                  person
+                                    ? {
+                                        fontSize: `${labelFontSize(person, ...finaleFit(orientation, tier, names.length))}cqw`,
+                                      }
+                                    : undefined
+                                }
+                              >
+                                {person?.name}
+                                {person?.note && (
+                                  <span className={styles.slotNote}>
+                                    {" "}
+                                    {person.note}
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                },
+              )}
             </div>
           </div>
         )}
@@ -472,6 +613,21 @@ export function DrawStage({
           결과 복사
         </button>
         <span className={styles.spacer} />
+        <button
+          type="button"
+          onClick={() =>
+            onOrientationChange(portrait ? "landscape" : "portrait")
+          }
+          disabled={busy}
+          aria-pressed={portrait}
+        >
+          {portrait ? (
+            <RectangleHorizontal size={14} />
+          ) : (
+            <RectangleVertical size={14} />
+          )}
+          {portrait ? "가로 모드" : "세로 모드"}
+        </button>
         <button
           type="button"
           onClick={toggleSound}

@@ -685,3 +685,331 @@
 .notice[data-kind="info"] {
   color: #cfe6d8;
 }
+
+/* 세로 모드 (9:16): 상단에 제목·티켓 현황, 중앙에 3D 트리·선물 상자, 하단에 당첨자 판을 둔다. */
+.shell[data-orientation="portrait"] {
+  max-width: min(100%, max(340px, calc((100dvh - 190px) * 9 / 16)));
+  min-width: 0;
+}
+.shell[data-orientation="portrait"]:fullscreen {
+  max-width: none;
+  min-width: 0;
+}
+.shell[data-orientation="portrait"]:fullscreen .stage,
+.shell[data-orientation="portrait"]:fullscreen .bar {
+  width: min(100vw, calc((100dvh - 136px) * 9 / 16));
+}
+@media (min-width: 720px) and (orientation: portrait) {
+  .shell[data-orientation="portrait"]:fullscreen .stage,
+  .shell[data-orientation="portrait"]:fullscreen .bar {
+    width: min(100vw, calc((100dvh - 96px) * 9 / 16));
+  }
+}
+
+.stage[data-orientation="portrait"] {
+  aspect-ratio: 9 / 16;
+}
+.stage[data-orientation="portrait"] .loading {
+  font-size: 4cqw;
+}
+.stage[data-orientation="portrait"] .goldText {
+  filter: drop-shadow(0 0.5cqw 0.4cqw rgba(0, 0, 0, 0.5));
+}
+
+.portraitTop {
+  position: absolute;
+  top: 4.2cqw;
+  right: 4.5cqw;
+  left: 4.5cqw;
+  z-index: 4;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 3cqw;
+  pointer-events: none;
+}
+.stage[data-orientation="portrait"] .head {
+  min-height: 0;
+  text-shadow: 0 0.35cqw 1cqw rgba(0, 0, 0, 0.55);
+}
+.stage[data-orientation="portrait"] .brand {
+  font-size: 2.5cqw;
+  letter-spacing: 0.14em;
+}
+.stage[data-orientation="portrait"] .title1 {
+  margin-top: 0.5cqw;
+}
+.stage[data-orientation="portrait"] .title2 {
+  margin-top: 0.2cqw;
+  font-size: 3.7cqw;
+}
+.stage[data-orientation="portrait"] .stat {
+  flex-shrink: 0;
+  padding-top: 0.4cqw;
+}
+.stage[data-orientation="portrait"] .statKey {
+  font-size: 2.7cqw;
+}
+.stage[data-orientation="portrait"] .statValue {
+  margin-top: 0.5cqw;
+  font-size: 3.4cqw;
+  white-space: nowrap;
+}
+.stage[data-orientation="portrait"] .statValue b {
+  font-size: 5.4cqw;
+}
+
+.portraitBoard {
+  position: absolute;
+  right: 3.8cqw;
+  bottom: 3.6cqw;
+  left: 3.8cqw;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  gap: 2.2cqw;
+  padding: 2.8cqw 3.2cqw;
+  border: 0.25cqw solid rgba(226, 183, 85, 0.32);
+  border-radius: 3.6cqw;
+  background: linear-gradient(
+    180deg,
+    rgba(5, 31, 21, 0.58),
+    rgba(4, 22, 15, 0.84)
+  );
+  box-shadow: 0 1.4cqw 4cqw rgba(0, 0, 0, 0.38);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  pointer-events: none;
+}
+.portraitRow1 {
+  display: flex;
+  align-items: center;
+  gap: 2.6cqw;
+}
+.portraitRow1 .groupHead {
+  flex-shrink: 0;
+}
+.portraitMainSlot {
+  flex: 1;
+  min-width: 0;
+}
+.portraitTier {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4cqw;
+}
+.portraitSlots {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.6cqw;
+}
+.portraitSlots[data-cols="1"] .slot {
+  width: 52%;
+}
+.portraitSlots[data-cols="2"] .slot {
+  width: calc((100% - 1.6cqw) / 2);
+}
+.portraitSlots[data-cols="3"] .slot {
+  width: calc((100% - 3.2cqw) / 3);
+}
+.portraitSlots[data-cols="4"] .slot {
+  width: calc((100% - 4.8cqw) / 4);
+}
+.stage[data-orientation="portrait"] .groupHead {
+  gap: 1.3cqw;
+  margin-top: 0;
+  font-size: 3.4cqw;
+}
+.stage[data-orientation="portrait"] .groupHead i {
+  width: 2.5cqw;
+  height: 2.5cqw;
+  border-width: 0.25cqw;
+  border-radius: 0.55cqw;
+}
+.stage[data-orientation="portrait"] .groupHead small {
+  font-size: 2.5cqw;
+}
+.stage[data-orientation="portrait"] .slot {
+  gap: 0.9cqw;
+  height: 6.8cqw;
+  padding: 0 1.8cqw;
+  border-width: 0.32cqw;
+  border-radius: 3.4cqw;
+  font-size: 3.6cqw;
+}
+.stage[data-orientation="portrait"] .slot[data-tier="1"] {
+  height: 8.6cqw;
+  border-radius: 4.3cqw;
+  font-size: 5.4cqw;
+}
+.stage[data-orientation="portrait"] .slot[data-filled="1"] {
+  border-width: 0.38cqw;
+  box-shadow: 0 0.6cqw 1.6cqw rgba(0, 0, 0, 0.35);
+}
+
+.stage[data-orientation="portrait"] .dimmer {
+  background: radial-gradient(
+    72% 48% at 50% 48%,
+    rgba(3, 20, 13, 0) 42%,
+    rgba(3, 20, 13, 0.78)
+  );
+}
+.stage[data-orientation="portrait"][data-dim="2"] .dimmer {
+  background: radial-gradient(
+    78% 52% at 50% 48%,
+    rgba(3, 20, 13, 0) 48%,
+    rgba(3, 20, 13, 0.32)
+  );
+}
+.stage[data-orientation="portrait"] .dimmer::after {
+  top: 41cqw;
+  width: 144cqw;
+  height: 144cqw;
+}
+
+.stage[data-orientation="portrait"] .banner {
+  top: 25cqw;
+  gap: 1.2cqw;
+}
+.stage[data-orientation="portrait"] .bannerSub {
+  font-size: 4.4cqw;
+}
+
+.stage[data-orientation="portrait"] .reveal {
+  top: 22.5cqw;
+  width: 76cqw;
+  margin-left: -38cqw;
+  padding: 6.2cqw 3.8cqw 4.6cqw;
+  border-width: 0.78cqw;
+  border-radius: 4.2cqw;
+  box-shadow:
+    0 0 0 0.85cqw rgba(255, 247, 220, 0.92),
+    0 0 0 1.25cqw #c9973a,
+    0 3.2cqw 8cqw rgba(0, 0, 0, 0.45),
+    0 0 14cqw rgba(255, 220, 130, 0.5);
+}
+.stage[data-orientation="portrait"] .reveal[data-tier="1"] {
+  width: 84cqw;
+  margin-left: -42cqw;
+}
+.stage[data-orientation="portrait"] .reveal[data-tier="3"] {
+  width: 70cqw;
+  margin-left: -35cqw;
+  padding: 5.4cqw 3.4cqw 4cqw;
+}
+.stage[data-orientation="portrait"] .revealBadge {
+  top: -3.5cqw;
+  padding: 1cqw 3.8cqw;
+  border-width: 0.42cqw;
+  border-radius: 3.5cqw;
+  font-size: 4cqw;
+}
+.stage[data-orientation="portrait"] .reveal[data-tier="1"] .revealBadge {
+  top: -4.4cqw;
+  padding: 1.2cqw 4.8cqw;
+  font-size: 5cqw;
+}
+.stage[data-orientation="portrait"] .revealSub {
+  margin-top: 1cqw;
+  font-size: 3.4cqw;
+}
+
+.stage[data-orientation="portrait"] .toast {
+  top: 22.5cqw;
+  bottom: auto;
+  padding: 1.2cqw 3cqw;
+  border-width: 0.28cqw;
+  border-radius: 3.6cqw;
+  font-size: 3.1cqw;
+}
+.stage[data-orientation="portrait"] .tip {
+  padding: 0.9cqw 2cqw;
+  border-width: 0.25cqw;
+  border-radius: 2.2cqw;
+  font-size: 3.1cqw;
+}
+
+.stage[data-orientation="portrait"] .finale {
+  justify-content: center;
+  padding: 7cqw 5cqw;
+}
+.stage[data-orientation="portrait"] .finBrand {
+  font-size: 2.8cqw;
+  letter-spacing: 0.16em;
+}
+.stage[data-orientation="portrait"] .finTitle {
+  margin-top: 1cqw;
+  font-size: 6.8cqw;
+  line-height: 1.22;
+  text-align: center;
+  white-space: normal;
+  text-wrap: balance;
+}
+.stage[data-orientation="portrait"] .finCols {
+  display: flex;
+  flex-direction: column;
+  gap: 4.8cqw;
+  margin-top: 5cqw;
+}
+.stage[data-orientation="portrait"] .finBoxWrap {
+  height: auto;
+}
+.stage[data-orientation="portrait"] .box {
+  font-size: 0.96cqw;
+}
+.stage[data-orientation="portrait"] .finMain .box {
+  font-size: 1.38cqw;
+}
+.stage[data-orientation="portrait"] .finList,
+.stage[data-orientation="portrait"] .finList[data-many="1"] {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1.8cqw;
+  margin-top: 2.6cqw;
+}
+.stage[data-orientation="portrait"] .finList[data-cols="1"] .finName {
+  width: 56%;
+}
+.stage[data-orientation="portrait"] .finList[data-cols="2"] .finName {
+  width: calc((100% - 1.8cqw) / 2);
+}
+.stage[data-orientation="portrait"] .finList[data-cols="3"] .finName {
+  width: calc((100% - 3.6cqw) / 3);
+}
+.stage[data-orientation="portrait"] .finList[data-cols="4"] .finName {
+  width: calc((100% - 5.4cqw) / 4);
+}
+.stage[data-orientation="portrait"] .finName {
+  padding: 1.3cqw 1.4cqw;
+  border-width: 0.36cqw;
+  border-radius: 3.6cqw;
+  font-size: 4.2cqw;
+}
+.stage[data-orientation="portrait"] .finMain .finName {
+  width: 82%;
+  padding: 2cqw;
+  border-radius: 5.5cqw;
+  font-size: 8.2cqw;
+}
+
+.shell[data-orientation="portrait"] .bar {
+  justify-content: center;
+  gap: 6px;
+  padding: 10px;
+}
+.shell[data-orientation="portrait"] .bar button {
+  padding: 7px 10px;
+  font-size: 12px;
+}
+.shell[data-orientation="portrait"] .bar button.primary {
+  flex: 1 1 100%;
+  min-width: 0;
+  padding: 9px 14px;
+  font-size: 13.5px;
+}
+.shell[data-orientation="portrait"] .spacer {
+  display: none;
+}

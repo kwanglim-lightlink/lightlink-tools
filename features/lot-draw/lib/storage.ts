@@ -1,4 +1,9 @@
-import type { DrawSettings, PrizeTier, Winner } from "../types";
+import type {
+  DrawSettings,
+  PrizeTier,
+  StageOrientation,
+  Winner,
+} from "../types";
 
 const STORAGE_KEY = "lightlink:lot-draw:session:v1";
 
@@ -31,10 +36,14 @@ const isCount = (value: unknown): value is number =>
 const isTier = (value: unknown): value is PrizeTier =>
   value === 1 || value === 2 || value === 3;
 
+const isOrientation = (value: unknown): value is StageOrientation =>
+  value === "landscape" || value === "portrait";
+
 function readSettings(value: unknown): DrawSettings {
   if (!isRecord(value) || !isRecord(value.counts))
     throw new SavedSessionError("설정이 빠져 있어요.");
-  const { eventTitle, brandLine, counts, maxTicketsPerPerson } = value;
+  const { eventTitle, brandLine, counts, maxTicketsPerPerson, orientation } =
+    value;
   if (typeof eventTitle !== "string" || typeof brandLine !== "string") {
     throw new SavedSessionError("행사 이름이 글자가 아니에요.");
   }
@@ -46,11 +55,15 @@ function readSettings(value: unknown): DrawSettings {
   ) {
     throw new SavedSessionError("인원이나 티켓 수가 숫자가 아니에요.");
   }
+  if (orientation !== undefined && !isOrientation(orientation)) {
+    throw new SavedSessionError("화면 방향이 올바르지 않아요.");
+  }
   return {
     eventTitle,
     brandLine,
     counts: { 1: counts[1], 2: counts[2], 3: counts[3] },
     maxTicketsPerPerson,
+    orientation: orientation ?? "landscape",
   };
 }
 
