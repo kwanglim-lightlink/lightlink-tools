@@ -2,26 +2,64 @@
 
 .shell {
   width: 100%;
-  max-width: calc((100dvh - 150px) * 16 / 9);
+  max-width: min(100%, calc((100dvh - 96px) * 16 / 9));
   min-width: min(100%, 560px);
   margin: 0 auto;
   border-radius: 20px;
   background: #04160f;
-  box-shadow: 0 22px 70px rgba(10, 40, 28, 0.28);
+  box-shadow: 0 22px 70px rgba(0, 0, 0, 0.45);
   overflow: hidden;
 }
-.shell:fullscreen {
+.shell[data-fullscreen="1"] {
   max-width: none;
   min-width: 0;
+  width: 100vw;
+  height: 100dvh;
   border-radius: 0;
+  box-shadow: none;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
 }
-.shell:fullscreen .stage,
-.shell:fullscreen .bar {
-  width: min(100vw, calc((100vh - 60px) * 16 / 9));
+.shell[data-fullscreen="1"] .stage {
+  width: min(100vw, calc(100dvh * 16 / 9));
+}
+
+/* 평소에는 완전히 보이지 않고 왼쪽 위 모서리에 마우스를 올릴 때만 나타난다. */
+.cornerBack {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 25;
+  padding: 14px;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.cornerBack:hover,
+.cornerBack:focus-within {
+  opacity: 1;
+}
+.cornerBack button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border: 1px solid rgba(233, 207, 143, 0.28);
+  border-radius: 999px;
+  background: rgba(4, 22, 15, 0.88);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: #f3e6c4;
+  cursor: pointer;
+}
+.cornerBack button:hover {
+  background: rgba(10, 40, 28, 0.96);
+}
+.cornerBack button:focus-visible {
+  outline: 2px solid #f6d477;
+  outline-offset: 2px;
 }
 
 .stage {
@@ -627,20 +665,40 @@
   translate: -50% 0;
 }
 
-/* 무대 아래 조작 줄 */
+/* 무대 아래 조작 줄: 추첨 중에는 핵심 진행 버튼만 남기고 연출 도중에는 숨긴다. */
 .bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
   gap: 8px;
   padding: 10px 12px;
   background: #04160f;
+  transition: opacity 0.22s ease;
+}
+.bar[data-hidden="1"] {
+  opacity: 0 !important;
+  pointer-events: none;
+}
+.shell[data-fullscreen="1"] .bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  padding: 22px 16px 18px;
+  background: linear-gradient(180deg, transparent, rgba(3, 18, 12, 0.78));
+  opacity: 0;
+}
+.shell[data-fullscreen="1"] .bar:hover,
+.shell[data-fullscreen="1"] .bar:focus-within {
+  opacity: 1;
 }
 .bar button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 13px;
+  padding: 8px 14px;
   border: 1px solid rgba(233, 207, 143, 0.28);
   border-radius: 999px;
   background: rgba(255, 247, 224, 0.06);
@@ -662,22 +720,22 @@
   outline-offset: 2px;
 }
 .bar button.primary {
-  min-width: 200px;
   justify-content: center;
   border-color: transparent;
   background: linear-gradient(180deg, #f8d97f, #d9a12c);
   color: #3a2504;
 }
+.bar button.primary:only-child {
+  min-width: 210px;
+}
 .bar button.primary:hover:not(:disabled) {
   background: linear-gradient(180deg, #ffe59a, #e2ad3a);
-}
-.spacer {
-  flex: 1;
 }
 .notice {
   margin: 0;
   padding: 0 14px 12px;
   background: #04160f;
+  text-align: center;
   font-size: 13px;
   line-height: 1.5;
   color: #ffb4a8;
@@ -685,25 +743,29 @@
 .notice[data-kind="info"] {
   color: #cfe6d8;
 }
+.shell[data-fullscreen="1"] .notice {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  z-index: 31;
+  padding: 8px 16px;
+  border: 1px solid rgba(233, 207, 143, 0.35);
+  border-radius: 999px;
+  background: rgba(4, 22, 15, 0.92);
+  transform: translateX(-50%);
+}
 
 /* 세로 모드 (9:16): 상단에 제목·티켓 현황, 중앙에 3D 트리·선물 상자, 하단에 당첨자 판을 둔다. */
 .shell[data-orientation="portrait"] {
-  max-width: min(100%, max(340px, calc((100dvh - 190px) * 9 / 16)));
+  max-width: min(100%, max(320px, calc((100dvh - 96px) * 9 / 16)));
   min-width: 0;
 }
-.shell[data-orientation="portrait"]:fullscreen {
+.shell[data-orientation="portrait"][data-fullscreen="1"] {
   max-width: none;
   min-width: 0;
 }
-.shell[data-orientation="portrait"]:fullscreen .stage,
-.shell[data-orientation="portrait"]:fullscreen .bar {
-  width: min(100vw, calc((100dvh - 136px) * 9 / 16));
-}
-@media (min-width: 720px) and (orientation: portrait) {
-  .shell[data-orientation="portrait"]:fullscreen .stage,
-  .shell[data-orientation="portrait"]:fullscreen .bar {
-    width: min(100vw, calc((100dvh - 96px) * 9 / 16));
-  }
+.shell[data-orientation="portrait"][data-fullscreen="1"] .stage {
+  width: min(100vw, calc(100dvh * 9 / 16));
 }
 
 .stage[data-orientation="portrait"] {
@@ -1001,15 +1063,13 @@
   padding: 10px;
 }
 .shell[data-orientation="portrait"] .bar button {
-  padding: 7px 10px;
-  font-size: 12px;
+  padding: 7px 12px;
+  font-size: 12.5px;
 }
 .shell[data-orientation="portrait"] .bar button.primary {
-  flex: 1 1 100%;
-  min-width: 0;
-  padding: 9px 14px;
+  padding: 9px 16px;
   font-size: 13.5px;
 }
-.shell[data-orientation="portrait"] .spacer {
-  display: none;
+.shell[data-orientation="portrait"] .bar button.primary:only-child {
+  min-width: 200px;
 }

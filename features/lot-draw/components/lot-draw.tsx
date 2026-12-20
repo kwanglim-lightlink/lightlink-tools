@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,7 @@ import {
   saveSession,
   type SavedSession,
 } from "../lib/storage";
-import type {
-  DrawSettings,
-  Participant,
-  StageOrientation,
-  Winner,
-} from "../types";
+import type { DrawSettings, Participant, Winner } from "../types";
 import { DrawStage } from "./draw-stage";
 import { RosterSetup } from "./roster-setup";
 
@@ -27,6 +22,9 @@ const DEFAULT_SETTINGS: DrawSettings = {
   counts: { 1: 1, 2: 3, 3: 5 },
   maxTicketsPerPerson: 3,
   orientation: "landscape",
+  soundEnabled: true,
+  ambientMotion: true,
+  startFullscreen: false,
 };
 
 type ActiveSession = {
@@ -43,19 +41,29 @@ const errorText = (error: unknown): string =>
   error instanceof Error ? error.message : String(error);
 
 export function LotDraw() {
+  const mainRef = useRef<HTMLElement>(null);
   const [rosterText, setRosterText] = useState("");
   const [settings, setSettings] = useState<DrawSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState<SavedSession | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [session, setSession] = useState<ActiveSession | null>(null);
+  const [fullscreen, setFullscreen] = useState(false);
 
   useEffect(() => {
     try {
       const loaded = loadSession(window.localStorage);
       if (!loaded) {
-        if (window.matchMedia("(orientation: portrait)").matches) {
-          setSettings((current) => ({ ...current, orientation: "portrait" }));
+        const portrait = window.matchMedia("(orientation: portrait)").matches;
+        const reduced = window.matchMedia(
+          "(prefers-reduced-motion: reduce)",
+        ).matches;
+        if (portrait || reduced) {
+          setSettings((current) => ({
+            ...current,
+            orientation: portrait ? "portrait" : current.orientation,
+            ambientMotion: reduced ? false : current.ambientMotion,
+          }));
         }
         return;
       }
@@ -71,6 +79,36 @@ export function LotDraw() {
     }
   }, []);
 
+  useEffect(() => {
+    const onFullscreen = () =>
+      setFullscreen(document.fullscreenElement === mainRef.current);
+    document.addEventListener("fullscreenchange", onFullscreen);
+    return () => document.removeEventListener("fullscreenchange", onFullscreen);
+  }, []);
+
+  const enterFullscreen = useCallback(() => {
+    const host = mainRef.current;
+    if (!host || !host.requestFullscreen || document.fullscreenElement) return;
+    host.requestFullscreen().catch((error: unknown) => {
+      console.warn("전체 화면으로 전환하지 못해 창 모드로 시작해요.", error);
+    });
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    if (!document.fullscreenElement) return;
+    document.exitFullscreen().catch((error: unknown) => {
+      console.warn("전체 화면을 종료하지 못했어요.", error);
+    });
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) {
+      exitFullscreen();
+    } else {
+      enterFullscreen();
+    }
+  }, [enterFullscreen, exitFullscreen]);
+
   /** @throws 브라우저가 저장을 막았을 때. 호출한 쪽이 사용자에게 알려야 한다. */
   const persist = (next: SavedSession) => {
     saveSession(window.localStorage, next);
@@ -78,6 +116,7 @@ export function LotDraw() {
   };
 
   const start = (participants: Participant[]) => {
+    if (settings.startFullscreen) enterFullscreen();
     try {
       persist({ rosterText, settings, winners: [], revealed: 0 });
       setProblem(null);
@@ -114,11 +153,29 @@ export function LotDraw() {
         buildPlan(saved.settings.counts),
         saved.winners,
       );
+      const resumedSettings: DrawSettings = {
+        ...saved.settings,
+        orientation: settings.orientation,
+        soundEnabled: settings.soundEnabled,
+        ambientMotion: settings.ambientMotion,
+        startFullscreen: settings.startFullscreen,
+      };
+      if (resumedSettings.startFullscreen) enterFullscreen();
+      try {
+        persist({
+          rosterText: saved.rosterText,
+          settings: resumedSettings,
+          winners: saved.winners,
+          revealed: saved.revealed,
+        });
+      } catch (error) {
+        console.error(error);
+      }
       setProblem(null);
       setSession({
         runId: Date.now(),
         rosterText: saved.rosterText,
-        settings: saved.settings,
+        settings: resumedSettings,
         participants: roster.participants,
         winners: saved.winners,
         revealed: saved.revealed,
@@ -163,25 +220,6 @@ export function LotDraw() {
     });
   };
 
-  const changeOrientation = (orientation: StageOrientation) => {
-    setSettings((current) => ({ ...current, orientation }));
-    if (!session) return;
-    const nextSettings = { ...session.settings, orientation };
-    setSession((current) =>
-      current ? { ...current, settings: nextSettings } : null,
-    );
-    try {
-      persist({
-        rosterText: session.rosterText,
-        settings: nextSettings,
-        winners: session.winners,
-        revealed: session.revealed,
-      });
-    } catch (error) {
-      console.error(error);
-    }
-  };
-
   const restart = () => {
     if (!session) return;
     try {
@@ -198,27 +236,54 @@ export function LotDraw() {
     setSession({ ...session, runId: Date.now(), winners: [], revealed: 0 });
   };
 
+  const exitStage = useCallback(() => {
+    exitFullscreen();
+    setSession(null);
+  }, [exitFullscreen]);
+
   return (
-    <main className="lot-draw-page min-h-screen">
-      <div
-        className={
-          session
-            ? "mx-auto w-full px-3 py-4 sm:px-5"
-            : "mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12"
-        }
-      >
-        <div className={session ? "mb-3 flex items-center gap-3" : "mb-8"}>
-          <Button asChild variant="ghost" size="sm" className="-ml-3">
-            <Link href="/">
-              <ArrowLeft className="size-4" />
-              도구 모음
-            </Link>
-          </Button>
-          {session ? (
-            <p className="text-sm font-semibold text-muted-foreground">
-              제비뽑기 · {session.settings.eventTitle}
+    <main
+      ref={mainRef}
+      className={
+        session
+          ? fullscreen
+            ? "flex min-h-dvh w-full flex-col items-center justify-center bg-[#03120c] p-0"
+            : "flex min-h-dvh w-full flex-col items-center justify-center bg-[#03120c] px-3 py-3 sm:px-5 sm:py-4"
+          : "lot-draw-page min-h-screen"
+      }
+    >
+      {session ? (
+        <div className="w-full">
+          <DrawStage
+            key={session.runId}
+            participants={session.participants}
+            settings={session.settings}
+            initialWinners={session.winners}
+            initialRevealed={session.revealed}
+            fullscreen={fullscreen}
+            onToggleFullscreen={toggleFullscreen}
+            onProgress={recordProgress}
+            onRestart={restart}
+            onEditRoster={exitStage}
+          />
+          {problem && (
+            <p
+              role="alert"
+              className="mx-auto mt-3 max-w-3xl text-center text-sm font-semibold text-[#ffb4a8]"
+            >
+              {problem}
             </p>
-          ) : (
+          )}
+        </div>
+      ) : (
+        <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
+          <div className="mb-8">
+            <Button asChild variant="ghost" size="sm" className="-ml-3">
+              <Link href="/">
+                <ArrowLeft className="size-4" />
+                도구 모음
+              </Link>
+            </Button>
             <div className="mt-7">
               <p className="mb-2 font-[family-name:var(--font-dm-sans)] text-xs font-bold tracking-[0.14em] text-primary">
                 LIGHTLINK TOOLS
@@ -231,36 +296,7 @@ export function LotDraw() {
                 뽑아요. 티켓이 많을수록 뽑힐 확률이 높아요.
               </p>
             </div>
-          )}
-        </div>
-
-        {session ? (
-          <>
-            <DrawStage
-              key={session.runId}
-              participants={session.participants}
-              settings={session.settings}
-              initialWinners={session.winners}
-              initialRevealed={session.revealed}
-              onProgress={recordProgress}
-              onOrientationChange={changeOrientation}
-              onRestart={restart}
-              onEditRoster={() => setSession(null)}
-            />
-            {problem && (
-              <p
-                role="alert"
-                className="mx-auto mt-3 max-w-3xl text-center text-sm font-semibold text-destructive"
-              >
-                {problem}
-              </p>
-            )}
-            <p className="mx-auto mt-3 max-w-3xl text-center text-xs leading-relaxed text-muted-foreground">
-              스페이스바나 엔터로도 진행할 수 있어요. 트리를 좌우로 끌면 돌려 볼
-              수 있고, 오너먼트에 마우스를 올리면 누구 티켓인지 보여요.
-            </p>
-          </>
-        ) : (
+          </div>
           <RosterSetup
             rosterText={rosterText}
             onRosterTextChange={setRosterText}
@@ -273,8 +309,8 @@ export function LotDraw() {
             onResume={resume}
             onClearSaved={clearSaved}
           />
-        )}
-      </div>
+        </div>
+      )}
     </main>
   );
 }

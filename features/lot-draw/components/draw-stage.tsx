@@ -2,18 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Jua } from "next/font/google";
-import {
-  ClipboardCopy,
-  ListChecks,
-  Maximize2,
-  Minimize2,
-  RectangleHorizontal,
-  RectangleVertical,
-  RotateCcw,
-  Snowflake,
-  Volume2,
-  VolumeX,
-} from "lucide-react";
+import { ArrowLeft, ClipboardCopy, RotateCcw } from "lucide-react";
 import { buildPlan, formatResults, nextActionLabel } from "../lib/draw";
 import { labelFontSize } from "../lib/fit";
 import type { DrawDirector, DrawSnapshot } from "../scene/draw-director";
@@ -34,9 +23,10 @@ type Props = {
   initialWinners: readonly Winner[];
   /** initialWinners 가운데 이름 공개까지 마친 수 */
   initialRevealed: number;
+  fullscreen: boolean;
+  onToggleFullscreen(): void;
   /** 당첨자가 정해지거나 공개될 때마다 불린다. 기록을 남기지 못하면 예외를 던져야 한다. */
   onProgress(winners: Winner[], revealed: number): void;
-  onOrientationChange(orientation: StageOrientation): void;
   onRestart(): void;
   onEditRoster(): void;
 };
@@ -102,12 +92,12 @@ export function DrawStage({
   settings,
   initialWinners,
   initialRevealed,
+  fullscreen,
+  onToggleFullscreen,
   onProgress,
-  onOrientationChange,
   onRestart,
   onEditRoster,
 }: Props) {
-  const shellRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const bannerRef = useRef<HTMLDivElement>(null);
@@ -121,14 +111,13 @@ export function DrawStage({
   const tipRef = useRef<HTMLDivElement>(null);
   const directorRef = useRef<DrawDirector | null>(null);
   const onProgressRef = useRef(onProgress);
-  const orientationRef = useRef(settings.orientation);
+  const onEditRosterRef = useRef(onEditRoster);
+  const onToggleFullscreenRef = useRef(onToggleFullscreen);
+  const busyRef = useRef(false);
 
   const [snapshot, setSnapshot] = useState<DrawSnapshot | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [soundOn, setSoundOn] = useState(true);
-  const [ambientOn, setAmbientOn] = useState(true);
-  const [fullscreen, setFullscreen] = useState(false);
 
   const orientation = settings.orientation;
   const portrait = orientation === "portrait";
@@ -143,16 +132,16 @@ export function DrawStage({
   }, [onProgress]);
 
   useEffect(() => {
-    orientationRef.current = orientation;
-    directorRef.current?.setOrientation(orientation);
-  }, [orientation]);
+    onEditRosterRef.current = onEditRoster;
+  }, [onEditRoster]);
+
+  useEffect(() => {
+    onToggleFullscreenRef.current = onToggleFullscreen;
+  }, [onToggleFullscreen]);
 
   useEffect(() => {
     let cancelled = false;
     let director: DrawDirector | null = null;
-    setAmbientOn(
-      !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    );
 
     // three.js는 용량이 커서 명단 입력 화면에서는 받지 않고 무대가 열릴 때 받는다
     import("../scene/draw-director")
@@ -185,7 +174,9 @@ export function DrawStage({
           revealed: initialRevealed,
           eventTitle: settings.eventTitle,
           fontFamily: jua.style.fontFamily,
-          orientation: orientationRef.current,
+          orientation: settings.orientation,
+          soundEnabled: settings.soundEnabled,
+          ambientMotion: settings.ambientMotion,
           onChange: setSnapshot,
           onProgress(winners, revealed) {
             try {
@@ -222,33 +213,44 @@ export function DrawStage({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== " " && event.key !== "Enter") return;
-      // 키를 누르고 있으면 반복 입력이 다음 추첨까지 넘겨 버려 당첨자 화면이 금방 지나간다
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey)
         return;
       const target = event.target;
-      if (
-        target instanceof HTMLButtonElement ||
+      const typing =
         target instanceof HTMLInputElement ||
-        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLTextAreaElement;
+      if (event.key === "Escape") {
+        if (typing || document.fullscreenElement || busyRef.current) return;
+        event.preventDefault();
+        onEditRosterRef.current();
+        return;
+      }
+      if (event.key === "f" || event.key === "F") {
+        if (typing) return;
+        event.preventDefault();
+        onToggleFullscreenRef.current();
+        return;
+      }
+      if (event.key !== " " && event.key !== "Enter") return;
+      // 키를 누르고 있으면 반복 입력이 다음 추첨까지 넘겨 버려 당첨자 화면이 금방 지나간다
+      if (
+        typing ||
+        target instanceof HTMLButtonElement ||
         target instanceof HTMLAnchorElement
       )
         return;
       event.preventDefault();
       advance();
     };
-    const onFullscreen = () =>
-      setFullscreen(document.fullscreenElement === shellRef.current);
     document.addEventListener("keydown", onKey);
-    document.addEventListener("fullscreenchange", onFullscreen);
     return () => {
       document.removeEventListener("keydown", onKey);
-      document.removeEventListener("fullscreenchange", onFullscreen);
     };
   }, [advance]);
 
   const phase = snapshot?.phase ?? null;
   const busy = phase === "busy";
+  busyRef.current = busy;
   const shownWinners = snapshot
     ? snapshot.winners.slice(0, snapshot.shown)
     : [];
@@ -256,31 +258,6 @@ export function DrawStage({
     shownWinners
       .filter((w) => w.tier === tier)
       .map((w) => byId.get(w.participantId) ?? null);
-
-  const toggleSound = () => {
-    const on = !soundOn;
-    setSoundOn(on);
-    directorRef.current?.setSound(on);
-  };
-  const toggleAmbient = () => {
-    const on = !ambientOn;
-    setAmbientOn(on);
-    directorRef.current?.setAmbient(on);
-  };
-  const toggleFullscreen = () => {
-    const shell = shellRef.current;
-    if (!shell) return;
-    const request = document.fullscreenElement
-      ? document.exitFullscreen()
-      : shell.requestFullscreen();
-    request.catch((error: unknown) => {
-      console.error(error);
-      setNotice({
-        kind: "error",
-        text: `전체 화면으로 바꾸지 못했어요. (${errorText(error)})`,
-      });
-    });
-  };
   const copyResults = () => {
     if (!snapshot) return;
     let text: string;
@@ -354,8 +331,20 @@ export function DrawStage({
     <div
       className={styles.shell}
       data-orientation={orientation}
-      ref={shellRef}
+      data-fullscreen={fullscreen ? "1" : "0"}
     >
+      {!fullscreen &&
+        !busy &&
+        phase !== "finale" &&
+        phase !== "error" &&
+        !loadError && (
+          <div className={styles.cornerBack}>
+            <button type="button" onClick={onEditRoster}>
+              <ArrowLeft size={14} />
+              설정으로
+            </button>
+          </div>
+        )}
       <div
         className={`${styles.stage} ${jua.className}`}
         data-orientation={orientation}
@@ -578,81 +567,49 @@ export function DrawStage({
         )}
       </div>
 
-      <div className={styles.bar}>
-        <button
-          type="button"
-          className={styles.primary}
-          onClick={advance}
-          disabled={
-            !snapshot || busy || phase === "finale" || phase === "error"
-          }
-        >
-          {snapshot
-            ? nextActionLabel(
-                snapshot.phase,
-                plan,
-                snapshot.winners.length,
-                snapshot.revealed,
-              )
-            : "불러오는 중…"}
-        </button>
-        <button
-          type="button"
-          onClick={restart}
-          disabled={busy || !snapshot || snapshot.winners.length === 0}
-        >
-          <RotateCcw size={14} />
-          처음부터
-        </button>
-        <button
-          type="button"
-          onClick={copyResults}
-          disabled={shownWinners.length === 0}
-        >
-          <ClipboardCopy size={14} />
-          결과 복사
-        </button>
-        <span className={styles.spacer} />
-        <button
-          type="button"
-          onClick={() =>
-            onOrientationChange(portrait ? "landscape" : "portrait")
-          }
-          disabled={busy}
-          aria-pressed={portrait}
-        >
-          {portrait ? (
-            <RectangleHorizontal size={14} />
-          ) : (
-            <RectangleVertical size={14} />
-          )}
-          {portrait ? "가로 모드" : "세로 모드"}
-        </button>
-        <button
-          type="button"
-          onClick={toggleSound}
-          disabled={snapshot ? !snapshot.soundAvailable : false}
-          aria-pressed={soundOn}
-        >
-          {soundOn ? <Volume2 size={14} /> : <VolumeX size={14} />}
-          {snapshot && !snapshot.soundAvailable
-            ? "소리 지원 안 됨"
-            : soundOn
-              ? "소리 켜짐"
-              : "소리 꺼짐"}
-        </button>
-        <button type="button" onClick={toggleAmbient} aria-pressed={ambientOn}>
-          <Snowflake size={14} />
-          {ambientOn ? "눈·회전 멈춤" : "눈·회전 재생"}
-        </button>
-        <button type="button" onClick={toggleFullscreen}>
-          {fullscreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-          {fullscreen ? "전체 화면 끝내기" : "전체 화면"}
-        </button>
-        <button type="button" onClick={onEditRoster} disabled={busy}>
-          <ListChecks size={14} />
-          명단 화면
-        </button>
+      <div className={styles.bar} data-hidden={busy ? "1" : "0"}>
+        {phase === "finale" ? (
+          <>
+            <button
+              type="button"
+              className={styles.primary}
+              onClick={copyResults}
+              disabled={shownWinners.length === 0}
+            >
+              <ClipboardCopy size={14} />
+              결과 복사
+            </button>
+            <button type="button" onClick={restart}>
+              <RotateCcw size={14} />
+              처음부터
+            </button>
+            <button type="button" onClick={onEditRoster}>
+              <ArrowLeft size={14} />
+              설정으로
+            </button>
+          </>
+        ) : phase === "error" || loadError ? (
+          <button type="button" onClick={onEditRoster}>
+            <ArrowLeft size={14} />
+            설정으로
+          </button>
+        ) : (
+          <button
+            type="button"
+            className={styles.primary}
+            onClick={advance}
+            disabled={!snapshot || busy}
+          >
+            {snapshot
+              ? nextActionLabel(
+                  snapshot.phase,
+                  plan,
+                  snapshot.winners.length,
+                  snapshot.revealed,
+                )
+              : "불러오는 중…"}
+          </button>
+        )}
       </div>
       {failure && (
         <p className={styles.notice} role="alert">

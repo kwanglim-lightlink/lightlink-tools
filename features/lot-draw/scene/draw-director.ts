@@ -77,6 +77,8 @@ export type DirectorOptions = {
   eventTitle: string;
   fontFamily: string;
   orientation: StageOrientation;
+  soundEnabled: boolean;
+  ambientMotion: boolean;
   onChange(snapshot: DrawSnapshot): void;
   /** 당첨자가 정해진 직후(연출 시작 전)와 이름 공개가 끝난 뒤에 불린다. */
   onProgress(winners: Winner[], revealed: number): void;
@@ -340,8 +342,9 @@ export class DrawDirector {
     this.revealed = Math.min(options.revealed, this.winners.length);
     this.shown = this.revealed;
     if (this.winners.length > 0) this.phase = "revealed";
-    this.ambient = !this.reducedMotion.matches;
+    this.ambient = options.ambientMotion;
     this.sound = new SoundBoard(() => this.emit());
+    this.sound.enabled = options.soundEnabled;
 
     try {
       this.renderer = new THREE.WebGLRenderer({

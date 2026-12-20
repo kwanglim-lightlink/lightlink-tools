@@ -30,4 +30,7 @@ export type DrawSettings = {
   counts: PrizeCounts;
   maxTicketsPerPerson: number;
   orientation: StageOrientation;
+  soundEnabled: boolean;
+  ambientMotion: boolean;
+  startFullscreen: boolean;
 };

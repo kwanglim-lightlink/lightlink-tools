@@ -5,12 +5,18 @@ import {
   AlertTriangle,
   Gift,
   LockKeyhole,
+  Maximize2,
+  Monitor,
+  Pause,
   Play,
   RectangleHorizontal,
   RectangleVertical,
+  Snowflake,
   Sparkles,
   Trash2,
   Users,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -362,8 +368,117 @@ export function RosterSetup({
                     );
                   })}
                 </div>
-                <p className="text-xs text-muted-foreground">
-                  추첨 무대에서도 언제든 가로·세로를 바꿀 수 있어요.
+              </div>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label>효과음</Label>
+                  <div
+                    className="grid grid-cols-2 gap-2"
+                    role="group"
+                    aria-label="효과음"
+                  >
+                    {(
+                      [
+                        { value: true, label: "켜짐", Icon: Volume2 },
+                        { value: false, label: "꺼짐", Icon: VolumeX },
+                      ] as const
+                    ).map(({ value, label, Icon }) => {
+                      const active = settings.soundEnabled === value;
+                      return (
+                        <Button
+                          key={label}
+                          type="button"
+                          variant={active ? "default" : "outline"}
+                          size="sm"
+                          aria-pressed={active}
+                          onClick={() =>
+                            onSettingsChange({
+                              ...settings,
+                              soundEnabled: value,
+                            })
+                          }
+                        >
+                          <Icon className="size-4" />
+                          {label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="grid gap-1.5">
+                  <Label>눈·회전 연출</Label>
+                  <div
+                    className="grid grid-cols-2 gap-2"
+                    role="group"
+                    aria-label="눈·회전 연출"
+                  >
+                    {(
+                      [
+                        { value: true, label: "켜짐", Icon: Snowflake },
+                        { value: false, label: "멈춤", Icon: Pause },
+                      ] as const
+                    ).map(({ value, label, Icon }) => {
+                      const active = settings.ambientMotion === value;
+                      return (
+                        <Button
+                          key={label}
+                          type="button"
+                          variant={active ? "default" : "outline"}
+                          size="sm"
+                          aria-pressed={active}
+                          onClick={() =>
+                            onSettingsChange({
+                              ...settings,
+                              ambientMotion: value,
+                            })
+                          }
+                        >
+                          <Icon className="size-4" />
+                          {label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>시작 화면</Label>
+                <div
+                  className="grid grid-cols-2 gap-2"
+                  role="group"
+                  aria-label="시작 화면"
+                >
+                  {(
+                    [
+                      { value: false, label: "창 모드", Icon: Monitor },
+                      { value: true, label: "전체 화면", Icon: Maximize2 },
+                    ] as const
+                  ).map(({ value, label, Icon }) => {
+                    const active = settings.startFullscreen === value;
+                    return (
+                      <Button
+                        key={label}
+                        type="button"
+                        variant={active ? "default" : "outline"}
+                        size="sm"
+                        aria-pressed={active}
+                        onClick={() =>
+                          onSettingsChange({
+                            ...settings,
+                            startFullscreen: value,
+                          })
+                        }
+                      >
+                        <Icon className="size-4" />
+                        {label}
+                      </Button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  추첨 화면에서는 영상 녹화에 거슬리지 않도록 설정 버튼이 숨겨져요.
+                  스페이스바·엔터로 진행하고, Esc나 새로고침으로 설정 화면으로
+                  돌아올 수 있어요.
                 </p>
               </div>
             </div>
