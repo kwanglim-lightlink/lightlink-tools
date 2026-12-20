@@ -25,6 +25,7 @@ const session: SavedSession = {
     brandLine: "LightLink",
     counts: { 1: 1, 2: 3, 3: 5 },
     maxTicketsPerPerson: 3,
+    orientation: "landscape",
   },
   winners: [{ participantId: "p2", tier: 3 }],
   revealed: 1,
@@ -50,6 +51,27 @@ describe("추첨 기록 저장", () => {
     expect(loadSession(fakeStorage())).toBeNull();
   });
 
+  it("세로 모드 설정도 그대로 다시 읽는다", () => {
+    const storage = fakeStorage();
+    const portrait: SavedSession = {
+      ...session,
+      settings: { ...session.settings, orientation: "portrait" },
+    };
+
+    saveSession(storage, portrait);
+
+    expect(loadSession(storage)).toEqual(portrait);
+  });
+
+  it("예전 기록에 화면 방향이 없으면 가로 모드로 읽는다", () => {
+    const { orientation: _, ...legacySettings } = session.settings;
+    const legacy = JSON.stringify({ ...session, settings: legacySettings });
+
+    expect(loadSession(fakeStorage({ [KEY]: legacy }))?.settings.orientation).toBe(
+      "landscape",
+    );
+  });
+
   it("지우면 다시 읽히지 않는다", () => {
     const storage = fakeStorage();
     saveSession(storage, session);
@@ -68,6 +90,13 @@ describe("추첨 기록 저장", () => {
       JSON.stringify({
         ...session,
         settings: { ...session.settings, counts: { 1: "1", 2: 3, 3: 5 } },
+      }),
+    ],
+    [
+      "잘못된 화면 방향",
+      JSON.stringify({
+        ...session,
+        settings: { ...session.settings, orientation: "square" },
       }),
     ],
     ["당첨자가 배열이 아닌 값", JSON.stringify({ ...session, winners: {} })],

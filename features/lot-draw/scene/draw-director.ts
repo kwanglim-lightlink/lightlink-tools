@@ -19,6 +19,7 @@ import type {
   Participant,
   PrizeCounts,
   PrizeTier,
+  StageOrientation,
   Ticket,
   Winner,
 } from "../types";
@@ -75,6 +76,7 @@ export type DirectorOptions = {
   revealed: number;
   eventTitle: string;
   fontFamily: string;
+  orientation: StageOrientation;
   onChange(snapshot: DrawSnapshot): void;
   /** 당첨자가 정해진 직후(연출 시작 전)와 이름 공개가 끝난 뒤에 불린다. */
   onProgress(winners: Winner[], revealed: number): void;
@@ -168,10 +170,37 @@ const SHOW: Record<PrizeTier, TierShow> = {
 };
 
 /** 이름 카드의 글자 크기(cqw)와, 긴 이름을 줄일 때 기준으로 삼는 카드 안쪽 너비 */
-const CARD: Record<PrizeTier, { font: number; fit: number }> = {
-  1: { font: 11.5, fit: 44 },
-  2: { font: 9, fit: 34 },
-  3: { font: 7.6, fit: 28 },
+const CARD: Record<
+  StageOrientation,
+  Record<PrizeTier, { font: number; fit: number }>
+> = {
+  landscape: {
+    1: { font: 11.5, fit: 44 },
+    2: { font: 9, fit: 34 },
+    3: { font: 7.6, fit: 28 },
+  },
+  portrait: {
+    1: { font: 19, fit: 74 },
+    2: { font: 16, fit: 66 },
+    3: { font: 14, fit: 60 },
+  },
+};
+
+/** 등수 안내 배너 제목의 기본 글자 크기(cqw)와 안쪽 너비 */
+const BANNER: Record<
+  StageOrientation,
+  Record<PrizeTier, { font: number; fit: number }>
+> = {
+  landscape: {
+    1: { font: 7.4, fit: 88 },
+    2: { font: 6.4, fit: 88 },
+    3: { font: 5.4, fit: 88 },
+  },
+  portrait: {
+    1: { font: 12, fit: 88 },
+    2: { font: 10.8, fit: 88 },
+    3: { font: 9.6, fit: 88 },
+  },
 };
 
 /** 이름 카드의 자간(.revealName의 letter-spacing)만큼 넓게 잡는다 */
@@ -187,19 +216,34 @@ const LIT_GLOW = 0.55;
 const V3 = THREE.Vector3;
 
 type Shot = { pos: THREE.Vector3; look: THREE.Vector3 };
-const CAM_HOME: Shot = { pos: new V3(0, 2.6, 13.3), look: new V3(0, 2.3, 0) };
-const CAM_SPIN: Shot = { pos: new V3(0, 2.65, 12.3), look: new V3(0, 2.3, 0) };
-const CAM_BOX: Shot = {
-  pos: new V3(0, 2.2, 10.2),
-  look: new V3(0, 1.45, HERO_Z),
+type ShotName = "home" | "spin" | "box" | "boxIn" | "grand" | "finale";
+type CameraRig = { fov: number } & Record<ShotName, Shot>;
+
+/**
+ * 가로(16:9)와 세로(9:16)에서 트리와 선물 상자가 잘리지 않고
+ * 위아래 여백(제목·당첨자 판) 사이에 알맞게 놓이도록 방향별로 카메라 구도를 둔다.
+ */
+const RIG: Record<StageOrientation, CameraRig> = {
+  landscape: {
+    fov: 32,
+    home: { pos: new V3(0, 2.6, 13.3), look: new V3(0, 2.3, 0) },
+    spin: { pos: new V3(0, 2.65, 12.3), look: new V3(0, 2.3, 0) },
+    box: { pos: new V3(0, 2.2, 10.2), look: new V3(0, 1.45, HERO_Z) },
+    boxIn: { pos: new V3(0, 2.15, 9.5), look: new V3(0, 1.5, HERO_Z) },
+    /** 1등 공개 뒤 하늘의 불꽃까지 한 화면에 담는 넓은 구도 */
+    grand: { pos: new V3(0, 3.2, 14.8), look: new V3(0, 2.7, 0) },
+    finale: { pos: new V3(0, 3.6, 14.6), look: new V3(0, 2.7, 0) },
+  },
+  portrait: {
+    fov: 46,
+    home: { pos: new V3(0, 2.9, 15.6), look: new V3(0, 1.15, 0) },
+    spin: { pos: new V3(0, 2.9, 14.8), look: new V3(0, 1.25, 0) },
+    box: { pos: new V3(0, 2.25, 10.8), look: new V3(0, 0.35, HERO_Z) },
+    boxIn: { pos: new V3(0, 2.2, 10.0), look: new V3(0, 0.4, HERO_Z) },
+    grand: { pos: new V3(0, 3.1, 17.4), look: new V3(0, 1.55, 0) },
+    finale: { pos: new V3(0, 3.4, 17.2), look: new V3(0, 1.65, 0) },
+  },
 };
-const CAM_BOX_IN: Shot = {
-  pos: new V3(0, 2.15, 9.5),
-  look: new V3(0, 1.5, HERO_Z),
-};
-/** 1등 공개 뒤 하늘의 불꽃까지 한 화면에 담는 넓은 구도 */
-const CAM_GRAND: Shot = { pos: new V3(0, 3.2, 14.8), look: new V3(0, 2.7, 0) };
-const CAM_FINALE: Shot = { pos: new V3(0, 3.6, 14.6), look: new V3(0, 2.7, 0) };
 
 type Tween = {
   elapsed: number;
@@ -222,7 +266,7 @@ export class DrawDirector {
 
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
-  private readonly camera = new THREE.PerspectiveCamera(32, 16 / 9, 0.1, 80);
+  private readonly camera: THREE.PerspectiveCamera;
   private readonly composer: EffectComposer;
   private readonly bloom: UnrealBloomPass;
   private readonly environment: Environment;
@@ -231,12 +275,13 @@ export class DrawDirector {
   private readonly hero: HeroBox;
   private readonly particles: Particles;
   private readonly halo: THREE.Sprite;
-  private readonly cam: Shot = {
-    pos: CAM_HOME.pos.clone(),
-    look: CAM_HOME.look.clone(),
-  };
+  private readonly cam: Shot;
   private readonly raycaster = new THREE.Raycaster();
   private readonly scratch = new V3();
+
+  private orientation: StageOrientation;
+  private currentShot: ShotName = "home";
+  private activeReveal: { name: string; tier: PrizeTier } | null = null;
 
   private readonly tweens = new Set<Tween>();
   private readonly timers = new Set<number>();
@@ -277,6 +322,18 @@ export class DrawDirector {
   constructor(options: DirectorOptions) {
     this.options = options;
     this.el = options.elements;
+    this.orientation = options.orientation;
+    const initialRig = RIG[this.orientation];
+    this.camera = new THREE.PerspectiveCamera(
+      initialRig.fov,
+      this.orientation === "portrait" ? 9 / 16 : 16 / 9,
+      0.1,
+      80,
+    );
+    this.cam = {
+      pos: initialRig.home.pos.clone(),
+      look: initialRig.home.look.clone(),
+    };
     this.participantsById = new Map(options.participants.map((p) => [p.id, p]));
     this.tickets = expandTickets(options.participants);
     this.winners = [...options.winners];
@@ -404,6 +461,22 @@ export class DrawDirector {
     this.emit();
   }
 
+  setOrientation(orientation: StageOrientation): void {
+    if (this.orientation === orientation) return;
+    this.orientation = orientation;
+    const rig = this.rig;
+    this.camera.fov = rig.fov;
+    this.camera.updateProjectionMatrix();
+    if (this.phase !== "busy") {
+      const target = rig[this.currentShot];
+      this.cam.pos.copy(target.pos);
+      this.cam.look.copy(target.look);
+    }
+    this.applyRevealFont();
+    this.resize();
+    this.kick();
+  }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -514,6 +587,26 @@ export class DrawDirector {
         return;
       console.error(error);
     });
+  }
+
+  private get rig(): CameraRig {
+    return RIG[this.orientation];
+  }
+
+  private applyRevealFont(): void {
+    if (!this.activeReveal) return;
+    const { name, tier } = this.activeReveal;
+    const card = CARD[this.orientation][tier];
+    this.el.revealName.style.fontSize = `${fitFontSize(card.font, card.fit, widthInEm(name) * NAME_SPACING)}cqw`;
+  }
+
+  private shotTo(
+    name: ShotName,
+    ms: number,
+    easing: Easing = ease.io,
+  ): Promise<void> {
+    this.currentShot = name;
+    return this.camTo(this.rig[name], ms, easing);
   }
 
   private camTo(
@@ -872,7 +965,10 @@ export class DrawDirector {
     }
 
     banner.dataset.tier = String(tier);
-    bannerTitle.textContent = `${tier}등 ${this.options.eventTitle}`;
+    const titleText = `${tier}등 ${this.options.eventTitle}`;
+    bannerTitle.textContent = titleText;
+    const bannerFit = BANNER[this.orientation][tier];
+    bannerTitle.style.fontSize = `${fitFontSize(bannerFit.font, bannerFit.fit, widthInEm(titleText))}cqw`;
     bannerSub.textContent = show.fake
       ? `마지막 추첨 · 단 ${this.options.counts[tier]}명`
       : `${this.options.counts[tier]}명 추첨`;
@@ -978,8 +1074,9 @@ export class DrawDirector {
       await this.sleep(350);
       object.visible = false;
       this.haloActor = null;
-      this.cam.pos.copy(CAM_BOX.pos);
-      this.cam.look.copy(CAM_BOX.look);
+      this.currentShot = "box";
+      this.cam.pos.copy(this.rig.box.pos);
+      this.cam.look.copy(this.rig.box.look);
       return;
     }
     const size = this.hero.size;
@@ -992,7 +1089,7 @@ export class DrawDirector {
     );
     const p3 = new V3(0, 0.4 * size, HERO_Z);
     const scale0 = object.scale.x;
-    this.background(this.camTo(CAM_BOX, 1150));
+    this.background(this.shotTo("box", 1150));
     this.background(
       this.tween(
         380,
@@ -1060,11 +1157,13 @@ export class DrawDirector {
       return;
     }
     const peak = show.lift * BOX_H * size;
+    const boxIn = this.rig.boxIn;
+    this.currentShot = "boxIn";
     this.background(
       this.camTo(
         {
-          pos: CAM_BOX_IN.pos,
-          look: new V3(0, CAM_BOX_IN.look.y + peak * 0.5, HERO_Z),
+          pos: boxIn.pos,
+          look: new V3(0, boxIn.look.y + peak * 0.5, HERO_Z),
         },
         show.shake + 600,
         ease.lin,
@@ -1151,7 +1250,8 @@ export class DrawDirector {
     revealBadge.textContent = `${tier}등 당첨`;
     revealName.textContent = person.name;
     // 이름이 길면 카드 너비에 맞춰 글자를 줄인다
-    revealName.style.fontSize = `${fitFontSize(CARD[tier].font, CARD[tier].fit, widthInEm(person.name) * NAME_SPACING)}cqw`;
+    this.activeReveal = { name: person.name, tier };
+    this.applyRevealFont();
     revealSub.textContent = person.note
       ? `${person.note} · 티켓 ${person.tickets}장`
       : `티켓 ${person.tickets}장`;
@@ -1255,7 +1355,7 @@ export class DrawDirector {
     }
     if (show.rain > 0) this.rainUntil = performance.now() + show.rain;
     if (grand) {
-      this.background(this.camTo(CAM_GRAND, 2600));
+      this.background(this.shotTo("grand", 2600));
       // 가까이서는 빛기둥이 상자를 돋보이게 하지만, 멀리서 보면 트리를 통째로 뿌옇게 덮는다
       const beam0 = beam.material.opacity;
       this.background(
@@ -1268,8 +1368,13 @@ export class DrawDirector {
         // 입자가 작아서 카메라 가까이에서 터뜨려야 불꽃답게 보인다.
         const side = i % 2 ? 1 : -1;
         this.later(350 + i * 480 + rr(0, 220), () => {
+          const portrait = this.orientation === "portrait";
           this.particles.firework(
-            new V3(side * rr(2.9, 4.6), rr(3.3, 5.1), rr(4, 6)),
+            new V3(
+              side * (portrait ? rr(1.1, 2.5) : rr(2.9, 4.6)),
+              portrait ? rr(3.4, 6.0) : rr(3.3, 5.1),
+              rr(4, 6),
+            ),
           );
           this.sound.pop();
           this.kick();
@@ -1294,7 +1399,7 @@ export class DrawDirector {
     }
     this.options.onProgress([...this.winners], this.revealed);
 
-    this.background(this.camTo(CAM_SPIN, show.spin, ease.out));
+    this.background(this.shotTo("spin", show.spin, ease.out));
     await this.spinTo(winner, show);
 
     const actor = this.ornaments.detach(winner);
@@ -1318,10 +1423,9 @@ export class DrawDirector {
     const world = this.ornaments.worldPosition(winner, new V3());
     if (!this.reduced) this.particles.ring(world, shownScale / SHOWCASE_RADIUS);
     this.sound.bell(1);
-    const distance = Math.min(
-      3.1,
-      3.1 * Math.max(0.75, shownScale / SHOWCASE_RADIUS),
-    );
+    const distance =
+      Math.min(3.1, 3.1 * Math.max(0.75, shownScale / SHOWCASE_RADIUS)) *
+      (this.orientation === "portrait" ? 0.85 : 1);
     // 낮게 달린 구슬은 앞의 상자에 가리므로, 시선이 리본 위를 넘어가도록 카메라를 올려 내려다본다.
     // 상자가 클수록 더 높이 올라가야 한다.
     const boxTop = (BOX_H + 0.5) * this.hero.size;
@@ -1363,6 +1467,7 @@ export class DrawDirector {
     );
     if (!slot) throw new Error(`${entry.tier}등 자리가 모두 찼어요.`);
     this.pending = null;
+    this.activeReveal = null;
     this.revealRun += 1;
 
     stage.dataset.dim = "0";
@@ -1376,7 +1481,7 @@ export class DrawDirector {
         ribbon.emissiveIntensity = glow0 * (1 - p);
       }),
     );
-    this.background(this.camTo(CAM_HOME, 1000));
+    this.background(this.shotTo("home", 1000));
     if (this.reduced) {
       await this.play(reveal, [{ opacity: 1 }, { opacity: 0 }], {
         duration: 250,
@@ -1486,7 +1591,7 @@ export class DrawDirector {
     }
     group.visible = false;
     this.boxTier = null;
-    this.background(this.camTo(CAM_FINALE, 1400));
+    this.background(this.shotTo("finale", 1400));
     this.sound.chime(1);
     if (!this.reduced) {
       this.particles.confettiFall(220);

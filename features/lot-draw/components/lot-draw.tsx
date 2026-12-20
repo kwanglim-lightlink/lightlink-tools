@@ -12,7 +12,12 @@ import {
   saveSession,
   type SavedSession,
 } from "../lib/storage";
-import type { DrawSettings, Participant, Winner } from "../types";
+import type {
+  DrawSettings,
+  Participant,
+  StageOrientation,
+  Winner,
+} from "../types";
 import { DrawStage } from "./draw-stage";
 import { RosterSetup } from "./roster-setup";
 
@@ -21,6 +26,7 @@ const DEFAULT_SETTINGS: DrawSettings = {
   brandLine: "LightLink · 온타임 · LFC",
   counts: { 1: 1, 2: 3, 3: 5 },
   maxTicketsPerPerson: 3,
+  orientation: "landscape",
 };
 
 type ActiveSession = {
@@ -47,7 +53,12 @@ export function LotDraw() {
   useEffect(() => {
     try {
       const loaded = loadSession(window.localStorage);
-      if (!loaded) return;
+      if (!loaded) {
+        if (window.matchMedia("(orientation: portrait)").matches) {
+          setSettings((current) => ({ ...current, orientation: "portrait" }));
+        }
+        return;
+      }
       setSaved(loaded);
       setRosterText(loaded.rosterText);
       setSettings(loaded.settings);
@@ -141,13 +152,34 @@ export function LotDraw() {
 
   const recordProgress = (winners: Winner[], revealed: number) => {
     if (!session) return;
-    setSession({ ...session, winners, revealed });
+    setSession((current) =>
+      current ? { ...current, winners, revealed } : null,
+    );
     persist({
       rosterText: session.rosterText,
       settings: session.settings,
       winners,
       revealed,
     });
+  };
+
+  const changeOrientation = (orientation: StageOrientation) => {
+    setSettings((current) => ({ ...current, orientation }));
+    if (!session) return;
+    const nextSettings = { ...session.settings, orientation };
+    setSession((current) =>
+      current ? { ...current, settings: nextSettings } : null,
+    );
+    try {
+      persist({
+        rosterText: session.rosterText,
+        settings: nextSettings,
+        winners: session.winners,
+        revealed: session.revealed,
+      });
+    } catch (error) {
+      console.error(error);
+    }
   };
 
   const restart = () => {
@@ -211,6 +243,7 @@ export function LotDraw() {
               initialWinners={session.winners}
               initialRevealed={session.revealed}
               onProgress={recordProgress}
+              onOrientationChange={changeOrientation}
               onRestart={restart}
               onEditRoster={() => setSession(null)}
             />
